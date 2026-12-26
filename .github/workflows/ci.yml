@@ -75,11 +75,16 @@ jobs:
 
       - name: Install package with dev + web extras
         run: |
-          python -m pip install --upgrade pip setuptools
-          pip install -e ".[dev,web]" pip-audit
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,web]"
 
+      # Audits the project's dependencies only, dev included. A plain `pip-audit` also
+      # checks the runner's own pip and setuptools, and pip-audit's dependencies.
+      # When this goes red: docs/dependency-audit-gate.md.
       - name: Audit Python dependencies (pip-audit)
-        run: pip-audit --progress-spinner off
+        run: |
+          pip install --quiet --target "$RUNNER_TEMP/audit-deps" ".[dev,web]"
+          pipx run --spec pip-audit==2.10.1 pip-audit --progress-spinner off --path "$RUNNER_TEMP/audit-deps"
 
       - name: Lint (ruff)
         run: ruff check src/ tests/ api/
@@ -146,18 +151,12 @@ jobs:
       - name: Build (Next.js)
         run: npm run build
 
-      - name: Upload Next.js build for E2E
-        uses: actions/upload-artifact@v7
-        with:
-          name: web-next-build
-          path: web/.next
-          include-hidden-files: true
-          retention-days: 1
-          if-no-files-found: error
-
   e2e:
     name: Web — Playwright E2E
-    needs: [changes, web]
+    # Builds the site again instead of reusing the `web` job's build, on purpose: waiting
+    # for that job took longer than the build it saved (143 s against 104 s on average
+    # for the whole run, measured on #285).
+    needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     defaults:
@@ -166,7 +165,6 @@ jobs:
     env:
       NEXT_PUBLIC_SUPABASE_URL: https://ci.placeholder.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
-      PLAYWRIGHT_SKIP_BUILD: '1'
     steps:
       - uses: actions/checkout@v7
 
@@ -179,12 +177,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Download Next.js build from web job
-        uses: actions/download-artifact@v7
-        with:
-          name: web-next-build
-          path: web/.next
 
       - name: Cache Playwright browsers
         id: pw-cache

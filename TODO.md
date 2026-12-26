@@ -7,7 +7,7 @@ Tracked follow-up items from the December 2026 codebase review (P0/P1 items were
 ## Security & Infrastructure
 
 - [x] **Add Python dependency vulnerability audit to CI** — [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
-  - Runs `pip-audit` in the `Python — ruff + pytest` job alongside `npm audit --audit-level=high` in `web/`.
+  - Runs `pip-audit` on the project's dependencies in the `Python — ruff + pytest` job. See [`docs/dependency-audit-gate.md`](docs/dependency-audit-gate.md).
 - [ ] **Upgrade production CSP away from `'unsafe-inline'`** — [`web/next.config.mjs`](web/next.config.mjs)
   - Evaluate per-request nonce-based `script-src` in `web/middleware.ts` to eliminate `'unsafe-inline'` in production.
 
@@ -21,8 +21,6 @@ Tracked follow-up items from the December 2026 codebase review (P0/P1 items were
   - Extracted pure math from `EarlyRepaymentPanel`, `RefinancingBreakEvenPanel`, `OpportunityCostPanel`, and `PurchaseTaxPanel` into `web/lib/calculators.ts` with `node --test` unit tests (`npm run test:unit` in CI).
 - [ ] **Test the Supabase Edge Function handler** — [`supabase/functions/rate-alerts/index.ts`](supabase/functions/rate-alerts/index.ts)
   - The pure helpers in `logic.ts` are covered by `logic.test.ts`, run with `node --test` in CI. Remaining: the request handler, in particular per-alert error isolation and no cooldown when no email was sent.
-- [x] **Deduplicate Next.js CI builds** — [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`web/playwright.config.ts`](web/playwright.config.ts)
-  - `Web — lint + typecheck + build` uploads `web/.next` via artifact and `Web — Playwright E2E` downloads it and runs `npm run start` (`PLAYWRIGHT_SKIP_BUILD=1`), eliminating the duplicate build.
 - [ ] **Track `slowapi` Python 3.16 deprecation warning**
   - `slowapi` calls `asyncio.iscoroutinefunction` (deprecated in Python 3.15, slated for removal in 3.16); upgrade once an upstream fix lands.
 
