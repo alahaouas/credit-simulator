@@ -69,33 +69,49 @@ jobs:
 
           pr = open_prs[0]
           pr_url = pr["html_url"]
-          title = pr.get("title") or ""
-          body = pr.get("body") or ""
 
-          # Extract every version transition reported by Dependabot:
-          #   - single PR title/body: "from 1.2.3 to 1.4.0"
-          #   - grouped PR table row: "| [pkg](...) | `1.2.3` | `1.4.0` |"
-          transitions: list[tuple[str, str]] = []
-          for m in re.finditer(r"from\s+v?(\d+\.\d+(?:\.\d+)?)\s+to\s+v?(\d+\.\d+(?:\.\d+)?)", f"{title}\n{body}"):
-              transitions.append((m.group(1), m.group(2)))
-          for m in re.finditer(r"\|\s*`v?(\d+\.\d+(?:\.\d+)?)`\s*\|\s*`v?(\d+\.\d+(?:\.\d+)?)`\s*\|", body):
-              transitions.append((m.group(1), m.group(2)))
-
-          # Fail closed: if we cannot parse any version transition, leave for a human.
-          if not transitions:
-              print(f"::notice::Could not parse semver transitions for {pr_url} — leaving for a human.")
+          def leave_for_human(reason: str) -> None:
+              print(f"::notice::{pr_url}: {reason} — leaving for a human.")
               write_out("skip", "1")
               sys.exit(0)
 
-          for old_v, new_v in transitions:
-              old_major = int(old_v.split(".")[0])
-              new_major = int(new_v.split(".")[0])
-              if new_major > old_major:
-                  print(f"::notice::{pr_url} includes a major update ({old_v} -> {new_v}) — leaving for a human.")
-                  write_out("skip", "1")
-                  sys.exit(0)
+          # Read the metadata Dependabot signs into its commit, never the PR title or
+          # body: the body quotes release notes, whose version numbers are unrelated.
+          commit = json.loads(
+              subprocess.check_output(["gh", "api", f"repos/{repo}/commits/{sha}"], text=True)
+          )
+          if (commit.get("author") or {}).get("login") != "dependabot[bot]" or not commit["commit"]["verification"]["verified"]:
+              leave_for_human("head commit is not a verified Dependabot commit")
 
-          print(f"Eligible minor/patch Dependabot PR: {pr_url} ({len(transitions)} version transition(s) verified)")
+          message = commit["commit"]["message"]
+          block = re.search(r"^updated-dependencies:\n(.*?)^\.\.\.$", message, re.M | re.S)
+          entries = re.split(r"^- ", block.group(1), flags=re.M)[1:] if block else []
+          if not entries:
+              leave_for_human("no Dependabot metadata in the commit message")
+
+          for entry in entries:
+              fields = {
+                  k: v.strip("\"'")
+                  for k, v in re.findall(r"^\s*([a-z-]+): *(.*?)\s*$", entry, re.M)
+              }
+              name = fields.get("dependency-name", "")
+              update_type = fields.get("update-type")
+              if update_type is None:
+                  # Dependabot omits update-type for indirect dependencies. Compare the
+                  # majors it states for this exact package in its own commit message.
+                  m = re.search(
+                      rf"(?:\b[Bb]ump|^Updates) `?{re.escape(name)}`? from v?(\d+)\S* to v?((\d+)\S*)",
+                      message,
+                      re.M,
+                  )
+                  if not name or not m or m.group(2) != fields.get("dependency-version", "").removeprefix("v"):
+                      leave_for_human(f"cannot tell the update type of {name or 'a dependency'}")
+                  if m.group(1) != m.group(3):
+                      leave_for_human(f"{name} is a major update")
+              elif update_type not in ("version-update:semver-minor", "version-update:semver-patch"):
+                  leave_for_human(f"{name} is {update_type}")
+
+          print(f"Eligible minor/patch Dependabot PR: {pr_url} ({len(entries)} update(s) verified)")
           write_out("skip", "0")
           write_out("pr_url", pr_url)
           PY
@@ -140,4 +156,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ steps.meta.outputs.pr_url }}
-        run: gh pr merge "$PR_URL" --squash
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        # Refused if the head moved while waiting: only the commit checked above may merge.
+        run: gh pr merge "$PR_URL" --squash --match-head-commit "$HEAD_SHA"

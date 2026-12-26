@@ -30,34 +30,30 @@ after GitHub blocked it by default on public repositories on 2026-12-02.)
 | Step | Behaviour |
 |---|---|
 | Gate | Runs only when `workflow_run.event == 'pull_request'`, `conclusion == 'success'`, and `actor.login == 'dependabot[bot]'` |
-| Metadata | Resolves the matching open non-draft Dependabot PR for `head_sha` via the GitHub API and parses all `from X to Y` / table version transitions |
-| Majors | Any major bump (or unparseable transition — fail-closed) sets `skip=1` and leaves the PR open for a human |
+| Metadata | Resolves the matching open non-draft Dependabot PR for `head_sha` via the GitHub API, then reads the `updated-dependencies` block of its head commit, which must be a verified `dependabot[bot]` commit |
+| Majors | Every entry must be `semver-minor` or `semver-patch`; anything else, or missing metadata, sets `skip=1` and leaves the PR open for a human |
 | Wait | Polls `gh pr checks` every 30 s, up to 25 minutes |
-| Merge | `gh pr merge --squash` |
+| Merge | `gh pr merge --squash --match-head-commit <head_sha>`: refused if the PR moved during the wait |
 
-For a **grouped** PR, every table row is checked — one major anywhere in the group holds
+For a **grouped** PR, every entry is checked — one major anywhere in the group holds
 the whole PR back.
+
+Indirect dependencies carry no `update-type` (#211, for example). For those, the majors
+are compared from the `bump <name> from X to Y` text of the same commit message, and `Y`
+must equal the entry's `dependency-version`.
+
+**Never read versions from the PR title or body.** The body quotes release notes, full of
+unrelated versions, and Actions bumps have no minor part (`from 6 to 7`). A parser that
+did so would have merged #160, a major of `actions/checkout`, on the strength of minor
+bumps in its changelog.
 
 ## Two details that are easy to get wrong
 
-**The wait step excludes this workflow's own job by name.** A `pull_request_target` run
-surfaces in the PR's own check list, so `gh pr checks --watch` would end up waiting on
-itself and never return.
-
-This is confirmed, not theoretical. On PR #240 — a documentation-only change — the check
-list read:
-
-```
-Auto-merge patch and minor bumps   skipping
-Python — ruff + pytest             skipping
-Web — Playwright E2E               skipping
-Web — lint + typecheck + build     skipping
-Detect code changes                pass
-```
-
-The first row is this workflow, listed among the PR's own checks. On a real Dependabot
-PR that row is *pending* for as long as the job runs, so without the name filter the
-wait would block on itself until the 30-minute job timeout and never merge anything.
+**The wait step excludes this workflow's own job by name.** A `workflow_run` run is
+attached to the default branch, so it should not appear in the PR's check list. It did
+under the earlier `pull_request_target` trigger (seen on #240), where the job would have
+waited on itself until its timeout. The filter stays so that a change of trigger cannot
+bring that back.
 
 **Check states are matched by allowlist, not denylist.** `gh` reports well over a dozen
 states — `REQUESTED`, `ERROR` and `STALE` among them. An earlier version listed the
