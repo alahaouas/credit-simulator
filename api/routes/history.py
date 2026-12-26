@@ -36,6 +36,37 @@ def _to_int(value: object) -> int:
         return 0
 
 
+def _try_stats_rpc(db, user_id: str) -> dict | None:
+    """Aggregate stats in Postgres via RPC when available, else return None to fall back."""
+    try:
+        rpc_resp = db.rpc("get_user_simulation_stats", {"p_user_id": user_id}).execute()
+    except Exception as exc:
+        logger.debug("simulation_stats: RPC unavailable, falling back to Python scan: %s", exc)
+        return None
+    data = getattr(rpc_resp, "data", None)
+    if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+        return None
+    row = data[0]
+    if "total_count" not in row:
+        return None
+    count = int(row["total_count"] or 0)
+    if count == 0:
+        return {
+            "total_count": 0,
+            "avg_monthly_installment": None,
+            "avg_loan_duration_months": None,
+            "total_principal": None,
+            "avg_down_payment": None,
+        }
+    return {
+        "total_count": count,
+        "avg_monthly_installment": str(row["avg_monthly_installment"]),
+        "avg_loan_duration_months": int(row["avg_loan_duration_months"]),
+        "total_principal": str(row["total_principal"]),
+        "avg_down_payment": str(row["avg_down_payment"]),
+    }
+
+
 @router.get("/simulations/stats", summary="Aggregate stats for the authenticated user's simulations")
 def simulation_stats(
     user_id: str = Depends(require_user),
@@ -43,6 +74,9 @@ def simulation_stats(
 ) -> dict:
     if db is None:
         raise HTTPException(status_code=503, detail="Database unavailable")
+    rpc_result = _try_stats_rpc(db, user_id)
+    if rpc_result is not None:
+        return rpc_result
     resp = (
         db.table("simulations")
         .select("result")

@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import hmac
 import logging
+import os
 import re
 from datetime import UTC, datetime
 from typing import Annotated
@@ -46,13 +48,32 @@ AuthRejected = _AuthRejected
 _TOKEN_REJECTED_STATUSES = frozenset({400, 401, 403, 404})
 
 _API_KEY_SALT = b"credit-simulator/api-key/v1"
+_API_KEY_DEFAULT_PEPPER = b"credit-simulator/api-key/v2"
 _API_KEY_ITERATIONS = 600_000
 # Generated keys are API_KEY_PREFIX ("csim_") + 64 lowercase hex chars (32 random bytes).
 _API_KEY_RE = re.compile(rf"^{re.escape(API_KEY_PREFIX)}[0-9a-f]{{64}}$")
 
 
+def _api_key_pepper() -> bytes:
+    env_pepper = os.environ.get("API_KEY_HASH_PEPPER", "").strip()
+    return env_pepper.encode() if env_pepper else _API_KEY_DEFAULT_PEPPER
+
+
+def _allow_legacy_pbkdf2() -> bool:
+    return os.environ.get("API_KEY_ALLOW_LEGACY_PBKDF2", "true").strip().lower() not in {
+        "0",
+        "false",
+        "no",
+    }
+
+
 def hash_api_key(key: str) -> str:
-    """Deterministic PBKDF2-HMAC-SHA256 hash used for both storage and lookup."""
+    """Fast keyed HMAC-SHA256 digest for 256-bit random API keys."""
+    return hmac.new(_api_key_pepper(), key.encode(), hashlib.sha256).hexdigest()
+
+
+def hash_api_key_legacy(key: str) -> str:
+    """Legacy 600k-iteration PBKDF2-HMAC-SHA256 hash kept for zero-downtime key migration."""
     digest = hashlib.pbkdf2_hmac(
         "sha256", key.encode(), _API_KEY_SALT, _API_KEY_ITERATIONS
     )
@@ -111,6 +132,7 @@ def _resolve_user(
             return None
         limit_api_key_attempts(request)
         key_hash = hash_api_key(x_api_key)
+        migrated_from_legacy = False
         try:
             resp = (
                 db.table("api_keys")
@@ -118,16 +140,26 @@ def _resolve_user(
                 .eq("key_hash", key_hash)
                 .execute()
             )
+            if not resp.data and _allow_legacy_pbkdf2():
+                legacy_hash = hash_api_key_legacy(x_api_key)
+                resp = (
+                    db.table("api_keys")
+                    .select("user_id,id")
+                    .eq("key_hash", legacy_hash)
+                    .execute()
+                )
+                migrated_from_legacy = bool(resp.data)
         except Exception as exc:
             logger.warning("auth backend error verifying API key: %s", exc)
             raise HTTPException(status_code=503, detail="Authentication service error") from exc
         if not resp.data:
             return None
         row = resp.data[0]
+        update_payload: dict[str, str] = {"last_used_at": datetime.now(UTC).isoformat()}
+        if migrated_from_legacy:
+            update_payload["key_hash"] = key_hash
         with contextlib.suppress(Exception):
-            db.table("api_keys").update(
-                {"last_used_at": datetime.now(UTC).isoformat()}
-            ).eq("id", row["id"]).execute()
+            db.table("api_keys").update(update_payload).eq("id", row["id"]).execute()
         return str(row["user_id"])
 
     return None
