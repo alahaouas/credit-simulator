@@ -33,7 +33,8 @@ function fmt(val: string, currency = '') {
 
 function csvField(value: string | number): string {
   let s = String(value)
-  if (/^[=+\-@\t\r]/.test(s)) {
+  // Plain negative numbers are data, not formulas: quoting would turn them into text.
+  if (/^[=+\-@\t\r]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) {
     s = `'${s}`
   }
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s

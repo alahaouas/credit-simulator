@@ -5,17 +5,11 @@ import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { signInWithMagicLink } from '@/lib/supabase'
 import { useI18n } from '@/lib/i18n'
+import { safeRedirectPath } from '@/lib/safeRedirect'
 import { DarkModeToggle } from '@/components/DarkModeToggle'
 import { LocaleToggle } from '@/components/LocaleToggle'
 
 const RESEND_COOLDOWN_SECONDS = 30
-
-function safeNextParam(raw: string | null): string | null {
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) {
-    return null
-  }
-  return raw
-}
 
 function AuthPageInner() {
   const { t } = useI18n()
@@ -39,7 +33,7 @@ function AuthPageInner() {
   }, [cooldown])
 
   function buildRedirectUrl(): string {
-    const nextPath = safeNextParam(searchParams.get('next'))
+    const nextPath = safeRedirectPath(searchParams.get('next'))
     const base = `${location.origin}/auth/callback`
     return nextPath ? `${base}?next=${encodeURIComponent(nextPath)}` : base
   }

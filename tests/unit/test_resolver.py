@@ -243,3 +243,15 @@ class TestOpportunityCostRateResolution:
             _store(),
         )
         assert params.min_down_payment == params.min_down_payment.quantize(Decimal("0.01"))
+
+    def test_min_down_payment_is_never_below_the_required_ratio(self):
+        for cents in range(100):
+            params = resolve(
+                _base_inputs(
+                    property_price=Decimal("333333") + Decimal(cents) / 100,
+                    min_down_payment_ratio=Decimal("0.1537"),
+                ),
+                _store(),
+            )
+            exact = params.total_acquisition_cost * Decimal("0.1537")
+            assert exact <= params.min_down_payment < exact + Decimal("0.01")
