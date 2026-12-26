@@ -2,7 +2,9 @@
 
 import { useState, useId } from 'react'
 import { OptimizedResult } from '@/lib/api'
+import { computePurchaseTax, fmtCurrency } from '@/lib/calculators'
 import { useI18n } from '@/lib/i18n'
+import { PanelStat } from '@/components/PanelStat'
 
 interface Props {
   result: OptimizedResult
@@ -67,21 +69,8 @@ const TAX_BREAKDOWN: Record<string, TaxComponent[]> = {
   ],
 }
 
-function fmt(val: number, currency: string) {
-  return `${currency}${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
-
 function fmtPct(rate: number) {
   return `${(rate * 100).toFixed(2)}%`
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg border dark:border-gray-700 p-3 flex flex-col gap-1">
-      <span className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide">{label}</span>
-      <span className="text-base font-semibold">{value}</span>
-    </div>
-  )
 }
 
 export default function PurchaseTaxPanel({ result, currency }: Props) {
@@ -95,14 +84,7 @@ export default function PurchaseTaxPanel({ result, currency }: Props) {
 
   if (!components || isNaN(propertyPrice)) return null
 
-  const rows = components.map(c => ({
-    name: locale === 'fr' ? c.nameFr : c.nameEn,
-    rate: c.rate,
-    amount: propertyPrice * c.rate,
-  }))
-
-  const totalRate = rows.reduce((s, r) => s + r.rate, 0)
-  const totalAmount = rows.reduce((s, r) => s + r.amount, 0)
+  const { rows, totalRate, totalAmount } = computePurchaseTax(propertyPrice, components)
 
   return (
     <section className="mb-8 border dark:border-gray-700 rounded-xl p-5">
@@ -110,9 +92,9 @@ export default function PurchaseTaxPanel({ result, currency }: Props) {
       <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">{t('tax.subtitle')}</p>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
-        <Stat label={t('tax.property_price')} value={fmt(propertyPrice, currency)} />
-        <Stat label={t('tax.total_rate')} value={fmtPct(totalRate)} />
-        <Stat label={t('tax.total_amount')} value={fmt(totalAmount, currency)} />
+        <PanelStat label={t('tax.property_price')} value={fmtCurrency(propertyPrice, currency)} />
+        <PanelStat label={t('tax.total_rate')} value={fmtPct(totalRate)} />
+        <PanelStat label={t('tax.total_amount')} value={fmtCurrency(totalAmount, currency)} />
       </div>
 
       <button
@@ -138,15 +120,15 @@ export default function PurchaseTaxPanel({ result, currency }: Props) {
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                 {rows.map((row, i) => (
                   <tr key={i} className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                    <td className="px-3 py-1.5">{row.name}</td>
+                    <td className="px-3 py-1.5">{locale === 'fr' ? row.nameFr : row.nameEn}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{fmtPct(row.rate)}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{fmt(row.amount, currency)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{fmtCurrency(row.amount, currency)}</td>
                   </tr>
                 ))}
                 <tr className="bg-gray-50 dark:bg-gray-800 font-semibold">
                   <td className="px-3 py-1.5">{t('tax.total')}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{fmtPct(totalRate)}</td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{fmt(totalAmount, currency)}</td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">{fmtCurrency(totalAmount, currency)}</td>
                 </tr>
               </tbody>
             </table>

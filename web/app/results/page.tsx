@@ -98,7 +98,7 @@ export default function ResultsPage() {
       setAllPrefs(resp)
       sessionStorage.setItem(SESSION_ALL_PREFS_KEY, JSON.stringify(resp))
     } catch (err) {
-      setAllPrefsError(err instanceof ApiError ? err.message : String(err))
+      setAllPrefsError(err instanceof ApiError ? err.message : t('error.generic'))
     } finally {
       setAllPrefsLoading(false)
     }

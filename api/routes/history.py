@@ -10,7 +10,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import require_user
 from ..db import get_db
-from ..models import SimulationMetaUpdate
+from ..models import (
+    SimulationDetailResponse,
+    SimulationListResponse,
+    SimulationMetaUpdate,
+    SimulationStatsResponse,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -41,13 +46,12 @@ def _try_stats_rpc(db, user_id: str) -> dict | None:
     try:
         rpc_resp = db.rpc("get_user_simulation_stats", {"p_user_id": user_id}).execute()
     except Exception as exc:
-        logger.debug("simulation_stats: RPC unavailable, falling back to Python scan: %s", exc)
+        logger.warning("simulation_stats: RPC unavailable, falling back to Python scan: %s", exc)
         return None
     data = getattr(rpc_resp, "data", None)
-    if not isinstance(data, list) or not data or not isinstance(data[0], dict):
-        return None
-    row = data[0]
-    if "total_count" not in row:
+    row = data[0] if isinstance(data, list) and data else None
+    if not isinstance(row, dict) or "total_count" not in row:
+        logger.warning("simulation_stats: unexpected RPC response, falling back to Python scan")
         return None
     count = int(row["total_count"] or 0)
     if count == 0:
@@ -67,7 +71,7 @@ def _try_stats_rpc(db, user_id: str) -> dict | None:
     }
 
 
-@router.get("/simulations/stats", summary="Aggregate stats for the authenticated user's simulations")
+@router.get("/simulations/stats", response_model=SimulationStatsResponse, summary="Aggregate stats for the authenticated user's simulations")
 def simulation_stats(
     user_id: str = Depends(require_user),
     db=Depends(get_db),
@@ -116,7 +120,7 @@ def simulation_stats(
     }
 
 
-@router.get("/simulations", summary="List saved simulations")
+@router.get("/simulations", response_model=SimulationListResponse, summary="List saved simulations")
 def list_simulations(
     user_id: str = Depends(require_user),
     db=Depends(get_db),
@@ -159,7 +163,7 @@ def list_simulations(
     return {"items": rows, "next_cursor": next_cursor}
 
 
-@router.get("/simulations/{sim_id}", summary="Get a saved simulation")
+@router.get("/simulations/{sim_id}", response_model=SimulationDetailResponse, summary="Get a saved simulation")
 def get_simulation(
     sim_id: str,
     user_id: str = Depends(require_user),
@@ -179,7 +183,7 @@ def get_simulation(
     return resp.data[0]
 
 
-@router.patch("/simulations/{sim_id}", summary="Rename or re-tag a saved simulation")
+@router.patch("/simulations/{sim_id}", response_model=SimulationDetailResponse, summary="Rename or re-tag a saved simulation")
 def update_simulation_meta(
     sim_id: str,
     meta: SimulationMetaUpdate,

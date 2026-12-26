@@ -20,14 +20,12 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
-        launchOptions: { args: ['--disable-web-security'] },
       },
     },
     {
       name: 'mobile-chrome',
       use: {
         ...devices['Pixel 5'],
-        launchOptions: { args: ['--disable-web-security'] },
       },
     },
   ],

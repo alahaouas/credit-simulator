@@ -2,96 +2,14 @@
 
 import { useState, useId } from 'react'
 import { OptimizedResult } from '@/lib/api'
+import { computeBreakEven, fmtCurrency, type BreakEvenSummary } from '@/lib/calculators'
 import { useI18n } from '@/lib/i18n'
+import { PANEL_INPUT_CLASS, PanelStat } from '@/components/PanelStat'
 
 interface Props {
   result: OptimizedResult
   currency: string
 }
-
-interface BreakEvenSummary {
-  newEmi: number
-  monthlySavings: number
-  breakEvenMonth: number | null
-  remainingMonths: number
-  origRemainingInterest: number
-  newTotalInterest: number
-  interestSaved: number
-  tableRows: BreakEvenRow[]
-}
-
-interface BreakEvenRow {
-  month: number
-  cumulativeSavings: number
-  netGain: number
-  isBreakEven: boolean
-}
-
-function computeBreakEven(
-  principal: number,
-  originalAnnualRate: number,
-  newAnnualRate: number,
-  durationMonths: number,
-  originalEmi: number,
-  closingCosts: number,
-): BreakEvenSummary | null {
-  const newMonthlyRate = newAnnualRate / 12
-
-  const newEmi =
-    newMonthlyRate === 0
-      ? principal / durationMonths
-      : (principal * newMonthlyRate) / (1 - Math.pow(1 + newMonthlyRate, -durationMonths))
-
-  const monthlySavings = originalEmi - newEmi
-  if (monthlySavings <= 0) return null
-
-  const origMonthlyRate = originalAnnualRate / 12
-  let origRemainingInterest = 0
-  let bal = principal
-  for (let m = 0; m < durationMonths && bal > 0.005; m++) {
-    const interest = bal * origMonthlyRate
-    if (originalEmi <= interest) break
-    origRemainingInterest += interest
-    bal -= originalEmi - interest
-  }
-
-  let newTotalInterest = 0
-  bal = principal
-  for (let m = 0; m < durationMonths && bal > 0.005; m++) {
-    const interest = bal * newMonthlyRate
-    if (newEmi <= interest) break
-    newTotalInterest += interest
-    bal -= newEmi - interest
-  }
-
-  let breakEvenMonth: number | null = null
-  const tableRows: BreakEvenRow[] = []
-  for (let m = 1; m <= durationMonths; m++) {
-    const cumulativeSavings = monthlySavings * m
-    const netGain = cumulativeSavings - closingCosts
-    const isBreakEven = netGain >= 0 && breakEvenMonth === null
-    if (isBreakEven) breakEvenMonth = m
-    tableRows.push({ month: m, cumulativeSavings, netGain, isBreakEven: netGain >= 0 && m === breakEvenMonth })
-  }
-
-  return {
-    newEmi,
-    monthlySavings,
-    breakEvenMonth,
-    remainingMonths: durationMonths,
-    origRemainingInterest,
-    newTotalInterest,
-    interestSaved: origRemainingInterest - newTotalInterest,
-    tableRows,
-  }
-}
-
-function fmt(val: number, currency: string) {
-  return `${currency}${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
-
-const inputClass =
-  'border dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400 w-full text-sm'
 
 export default function RefinancingBreakEvenPanel({ result, currency }: Props) {
   const { t } = useI18n()
@@ -152,7 +70,7 @@ export default function RefinancingBreakEvenPanel({ result, currency }: Props) {
             value={newRate}
             onChange={e => setNewRate(e.target.value)}
             placeholder={`< ${(originalAnnualRate * 100).toFixed(2)}`}
-            className={inputClass}
+            className={PANEL_INPUT_CLASS}
           />
         </div>
         <div className="flex-1 min-w-[180px]">
@@ -166,7 +84,7 @@ export default function RefinancingBreakEvenPanel({ result, currency }: Props) {
             value={closingCosts}
             onChange={e => setClosingCosts(e.target.value)}
             placeholder="0"
-            className={inputClass}
+            className={PANEL_INPUT_CLASS}
           />
         </div>
         <div className="flex items-end">
@@ -184,18 +102,18 @@ export default function RefinancingBreakEvenPanel({ result, currency }: Props) {
       {summary && (
         <>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
-            <Stat label={t('refi.new_emi')} value={fmt(summary.newEmi, c)} />
-            <Stat label={t('refi.monthly_savings')} value={fmt(summary.monthlySavings, c)} highlight />
-            <Stat
+            <PanelStat label={t('refi.new_emi')} value={fmtCurrency(summary.newEmi, c)} />
+            <PanelStat label={t('refi.monthly_savings')} value={fmtCurrency(summary.monthlySavings, c)} highlight />
+            <PanelStat
               label={t('refi.breakeven_month')}
               value={summary.breakEvenMonth != null ? `${summary.breakEvenMonth} ${t('stats.months')}` : t('refi.never')}
               highlight={summary.breakEvenMonth != null}
             />
-            <Stat label={t('refi.orig_total_interest')} value={fmt(summary.origRemainingInterest, c)} />
-            <Stat label={t('refi.new_total_interest')} value={fmt(summary.newTotalInterest, c)} />
-            <Stat
+            <PanelStat label={t('refi.orig_total_interest')} value={fmtCurrency(summary.origRemainingInterest, c)} />
+            <PanelStat label={t('refi.new_total_interest')} value={fmtCurrency(summary.newTotalInterest, c)} />
+            <PanelStat
               label={t('refi.interest_saved')}
-              value={fmt(summary.interestSaved, c)}
+              value={fmtCurrency(summary.interestSaved, c)}
               highlight={summary.interestSaved > 0}
             />
           </div>
@@ -232,9 +150,9 @@ export default function RefinancingBreakEvenPanel({ result, currency }: Props) {
                       }
                     >
                       <td className="px-3 py-1.5 font-medium">{row.month}{row.isBreakEven ? ' ★' : ''}</td>
-                      <td className="px-3 py-1.5">{fmt(row.cumulativeSavings, c)}</td>
+                      <td className="px-3 py-1.5">{fmtCurrency(row.cumulativeSavings, c)}</td>
                       <td className={`px-3 py-1.5 ${row.netGain >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-500 dark:text-red-400'}`}>
-                        {fmt(row.netGain, c)}
+                        {fmtCurrency(row.netGain, c)}
                       </td>
                       <td className="px-3 py-1.5">{row.isBreakEven ? '✓' : ''}</td>
                     </tr>
@@ -246,14 +164,5 @@ export default function RefinancingBreakEvenPanel({ result, currency }: Props) {
         </>
       )}
     </section>
-  )
-}
-
-function Stat({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
-  return (
-    <div className="rounded-lg border dark:border-gray-700 p-3 flex flex-col gap-1">
-      <span className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide">{label}</span>
-      <span className={`text-base font-semibold ${highlight ? 'text-green-600 dark:text-green-400' : ''}`}>{value}</span>
-    </div>
   )
 }

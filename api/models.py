@@ -192,3 +192,192 @@ class SimulateRequest(BaseModel):
                 f"{sorted(VALID_PREFERENCES)}, got {v!r}"
             )
         return str(v)
+
+
+# ---------------------------------------------------------------------------
+# Response models (OpenAPI contract schemas)
+# ---------------------------------------------------------------------------
+
+
+class LoanPlanResponse(BaseModel):
+    loan_principal: str
+    annual_interest_rate: str
+    annual_insurance_rate: str
+    loan_duration_months: int
+    monthly_emi: str
+    monthly_insurance: str
+    monthly_installment: str
+    monthly_interest_first: str
+    total_interest_paid: str
+    total_insurance_paid: str
+    total_cost_of_credit: str
+    total_repaid: str
+    effective_annual_rate: str
+
+
+class OptimizedResultResponse(BaseModel):
+    down_payment: str
+    loan_principal: str
+    loan_duration_months: int
+    ltv_ratio: str
+    country: str
+    profile_quality: str
+    currency: str
+    monthly_net_income: str
+    property_price: str
+    purchase_taxes: str
+    total_acquisition_cost: str
+    optimization_preference: str
+    parameters_source: dict[str, str]
+    plan: LoanPlanResponse
+
+
+class AmortizationRowResponse(BaseModel):
+    period: int
+    opening_balance: str
+    monthly_installment: str
+    principal_component: str
+    interest_component: str
+    insurance_component: str
+    closing_balance: str
+
+
+class SimulateResponse(BaseModel):
+    result: OptimizedResultResponse
+    sweet_spot: dict | None = None
+    schedule: list[AmortizationRowResponse] | None = None
+
+
+class SimulateAllResponse(BaseModel):
+    results: dict[str, OptimizedResultResponse | None]
+
+
+class HeatmapCellResponse(BaseModel):
+    down_payment: str
+    duration_months: int
+    total_cost: str | None = None
+    monthly_installment: str | None = None
+
+
+class HeatmapResponse(BaseModel):
+    cells: list[HeatmapCellResponse]
+
+
+class ShareTokenResponse(BaseModel):
+    share_token: str
+    expires_at: str | None = None
+
+
+class SharedSimulationResponse(BaseModel):
+    """Public read-only payload returned by GET /api/share/{token}.
+
+    ``result`` holds the flat ``OptimizedResult`` dict stored by POST /api/simulate
+    (never nested under a second ``result`` key).
+    """
+
+    id: str
+    created_at: str
+    name: str | None = None
+    result: dict
+
+
+class AlertResponse(BaseModel):
+    id: str
+    country: str
+    target_rate: str
+    active: bool
+    created_at: str
+    last_notified_at: str | None = None
+
+
+class AlertListResponse(BaseModel):
+    alerts: list[AlertResponse]
+
+
+class ApiKeySummaryResponse(BaseModel):
+    id: str
+    name: str
+    key_prefix: str
+    created_at: str
+    last_used_at: str | None = None
+
+
+class CreatedApiKeyResponse(BaseModel):
+    id: str
+    name: str
+    key_prefix: str
+    created_at: str
+    key: str
+
+
+class LtvRateTierResponse(BaseModel):
+    ltv_max: str
+    rate_delta: str
+
+
+class CountryProfileResponse(BaseModel):
+    code: str
+    currency: str
+    annual_rate_average: str
+    annual_rate_best: str
+    insurance_rate_average: str
+    insurance_rate_best: str
+    purchase_tax_rate: str
+    taxes_financeable: bool
+    min_down_payment_ratio: str
+    max_debt_ratio: str
+    max_loan_duration_months: int
+    last_updated_date: str
+    ltv_rate_tiers: list[LtvRateTierResponse]
+
+
+class ProfilesListResponse(BaseModel):
+    profiles: dict[str, CountryProfileResponse]
+
+
+class RefreshRateResponse(BaseModel):
+    country: str
+    annual_rate_average: str
+
+
+class SimulationSummaryResponse(BaseModel):
+    """One row of GET /api/simulations.
+
+    ``inputs`` and ``result`` are returned as stored: older rows may not match the
+    current request and result schemas, and must stay readable.
+    """
+
+    id: str
+    created_at: str
+    inputs: dict
+    result: dict
+    name: str | None = None
+    tags: list[str] | None = None
+
+
+class SimulationListResponse(BaseModel):
+    items: list[SimulationSummaryResponse]
+    next_cursor: str | None = None
+
+
+class SimulationDetailResponse(SimulationSummaryResponse):
+    """A full simulation row, returned only to its owner."""
+
+    user_id: str
+    schedule: list[dict] | None = None
+    share_token: str | None = None
+    share_token_expires_at: str | None = None
+
+
+class SimulationStatsResponse(BaseModel):
+    total_count: int
+    avg_monthly_installment: str | None = None
+    avg_loan_duration_months: int | None = None
+    total_principal: str | None = None
+    avg_down_payment: str | None = None
+
+
+class UserPreferencesResponse(BaseModel):
+    default_country: str
+    default_optimization_preference: str
+    currency_display: str

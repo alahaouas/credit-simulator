@@ -1,7 +1,8 @@
 -- Aggregate per-user simulation statistics in Postgres so GET /api/simulations/stats
 -- does not pull every simulation's full result JSONB into serverless Python memory.
 -- Uses exact Postgres numeric arithmetic (no float) and mirrors the Python fallback's
--- handling of missing/non-numeric JSON values (treated as 0).
+-- handling of missing/non-numeric JSON values (treated as 0). Amounts may be stored in
+-- exponent form ("1E+5"), which is how Python prints some Decimal inputs.
 
 create or replace function public.get_user_simulation_stats(p_user_id uuid)
 returns table (
@@ -19,7 +20,7 @@ as $$
   with per_row as (
     select
       case
-        when (result -> 'plan' ->> 'monthly_installment') ~ '^-?\d+(\.\d+)?$'
+        when (result -> 'plan' ->> 'monthly_installment') ~ '^-?\d+(\.\d+)?([eE][+-]?\d+)?$'
           then (result -> 'plan' ->> 'monthly_installment')::numeric
         else 0::numeric
       end as monthly_installment,
@@ -29,12 +30,12 @@ as $$
         else 0
       end as loan_duration_months,
       case
-        when (result ->> 'loan_principal') ~ '^-?\d+(\.\d+)?$'
+        when (result ->> 'loan_principal') ~ '^-?\d+(\.\d+)?([eE][+-]?\d+)?$'
           then (result ->> 'loan_principal')::numeric
         else 0::numeric
       end as loan_principal,
       case
-        when (result ->> 'down_payment') ~ '^-?\d+(\.\d+)?$'
+        when (result ->> 'down_payment') ~ '^-?\d+(\.\d+)?([eE][+-]?\d+)?$'
           then (result ->> 'down_payment')::numeric
         else 0::numeric
       end as down_payment

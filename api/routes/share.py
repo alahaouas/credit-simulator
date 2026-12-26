@@ -14,13 +14,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from ..auth import require_user
 from ..db import get_db
 from ..limiter import limiter
+from ..models import SharedSimulationResponse, ShareTokenResponse
 
 router = APIRouter()
 
 SHARE_TOKEN_TTL = timedelta(days=30)
 
 
-@router.post("/simulations/{sim_id}/share", summary="Generate a public share token")
+@router.post("/simulations/{sim_id}/share", response_model=ShareTokenResponse, summary="Generate a public share token")
 def generate_share_token(
     sim_id: str,
     user_id: str = Depends(require_user),
@@ -82,7 +83,7 @@ def revoke_share_token(
         raise HTTPException(status_code=404, detail="Simulation not found")
 
 
-@router.get("/share/{token}", summary="Fetch a shared simulation (no auth required)")
+@router.get("/share/{token}", response_model=SharedSimulationResponse, summary="Fetch a shared simulation (no auth required)")
 @limiter.limit("30/minute")
 def get_shared_simulation(
     request: Request,

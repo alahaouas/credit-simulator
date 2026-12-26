@@ -363,7 +363,7 @@ class TestSimulationStats:
         finally:
             app.dependency_overrides.clear()
 
-    def test_stats_falls_back_to_python_when_rpc_errors(self):
+    def test_stats_falls_back_to_python_when_rpc_errors(self, caplog):
         db = make_db_mock(rows=[_SIM_WITH_RESULT])
         db.rpc.return_value.execute.side_effect = RuntimeError("function not deployed yet")
         app.dependency_overrides[get_db] = lambda: db
@@ -372,5 +372,6 @@ class TestSimulationStats:
             assert resp.status_code == 200
             assert resp.json()["total_count"] == 1
             assert resp.json()["total_principal"] == "268800.00"
+            assert "RPC unavailable" in caplog.text
         finally:
             app.dependency_overrides.clear()

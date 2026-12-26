@@ -2,128 +2,14 @@
 
 import { useState, useId } from 'react'
 import { OptimizedResult } from '@/lib/api'
+import { computeRepayment, fmtCurrency, type RepaymentSummary } from '@/lib/calculators'
 import { useI18n } from '@/lib/i18n'
+import { PANEL_INPUT_CLASS, PanelStat } from '@/components/PanelStat'
 
 interface Props {
   result: OptimizedResult
   currency: string
 }
-
-interface RepaymentSummary {
-  balanceAtLumpSum: number
-  newTotalMonths: number
-  monthsSaved: number
-  originalTotalInterest: number
-  newTotalInterest: number
-  interestSaved: number
-  revisedSchedule: RevisedRow[]
-}
-
-interface RevisedRow {
-  period: number
-  balance: number
-  interest: number
-  principal: number
-  installment: number
-}
-
-function computeRepayment(
-  principal: number,
-  annualRate: number,
-  annualInsuranceRate: number,
-  durationMonths: number,
-  emi: number,
-  lumpSumMonth: number,
-  lumpSumAmount: number,
-): RepaymentSummary | null {
-  const monthlyRate = annualRate / 12
-  const monthlyInsurance = (principal * annualInsuranceRate) / 12
-
-  // Walk the schedule to find the balance just before lump-sum month
-  let balance = principal
-  let originalInterest = 0
-  const preRows: RevisedRow[] = []
-
-  for (let m = 1; m <= Math.min(lumpSumMonth, durationMonths); m++) {
-    const interest = balance * monthlyRate
-    const principalPaid = emi - interest
-    if (principalPaid <= 0) return null // degenerate: EMI too small
-    originalInterest += interest
-    preRows.push({ period: m, balance, interest, principal: principalPaid, installment: emi + monthlyInsurance })
-    balance -= principalPaid
-  }
-
-  if (balance <= 0) return null // already paid off before lump-sum month
-
-  const balanceAtLumpSum = balance
-  balance = Math.max(0, balance - lumpSumAmount)
-
-  if (balance === 0) {
-    // Paid off exactly at lump-sum month
-    const originalRemaining = computeRemainingInterest(balanceAtLumpSum, monthlyRate, emi, durationMonths - lumpSumMonth)
-    return {
-      balanceAtLumpSum,
-      newTotalMonths: lumpSumMonth,
-      monthsSaved: durationMonths - lumpSumMonth,
-      originalTotalInterest: originalInterest + originalRemaining,
-      newTotalInterest: originalInterest,
-      interestSaved: originalRemaining,
-      revisedSchedule: preRows,
-    }
-  }
-
-  // Continue with same EMI until paid off
-  const postRows: RevisedRow[] = []
-  let newInterest = 0
-  let remaining = 0
-  const MAX_MONTHS = durationMonths * 2
-
-  while (balance > 0.005 && remaining < MAX_MONTHS) {
-    const interest = balance * monthlyRate
-    if (emi <= interest) return null // EMI too small to ever pay off
-    const principalPaid = Math.min(emi - interest, balance)
-    newInterest += interest
-    remaining++
-    postRows.push({
-      period: lumpSumMonth + remaining,
-      balance,
-      interest,
-      principal: principalPaid,
-      installment: principalPaid + interest + monthlyInsurance,
-    })
-    balance -= principalPaid
-  }
-
-  const originalRemaining = computeRemainingInterest(balanceAtLumpSum, monthlyRate, emi, durationMonths - lumpSumMonth)
-
-  return {
-    balanceAtLumpSum,
-    newTotalMonths: lumpSumMonth + remaining,
-    monthsSaved: durationMonths - (lumpSumMonth + remaining),
-    originalTotalInterest: originalInterest + originalRemaining,
-    newTotalInterest: originalInterest + newInterest,
-    interestSaved: originalRemaining - newInterest,
-    revisedSchedule: [...preRows, ...postRows],
-  }
-}
-
-function computeRemainingInterest(balance: number, monthlyRate: number, emi: number, months: number): number {
-  let total = 0
-  for (let m = 0; m < months && balance > 0.005; m++) {
-    const interest = balance * monthlyRate
-    if (emi <= interest) break
-    total += interest
-    balance -= emi - interest
-  }
-  return total
-}
-
-function fmt(val: number, currency: string) {
-  return `${currency}${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
-
-const inputClass =
-  'border dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400 w-full text-sm'
 
 export default function EarlyRepaymentPanel({ result, currency }: Props) {
   const { t } = useI18n()
@@ -184,7 +70,7 @@ export default function EarlyRepaymentPanel({ result, currency }: Props) {
             value={month}
             onChange={e => setMonth(e.target.value)}
             placeholder={`1 – ${durationMonths - 1}`}
-            className={inputClass}
+            className={PANEL_INPUT_CLASS}
           />
         </div>
         <div className="flex-1 min-w-[180px]">
@@ -196,7 +82,7 @@ export default function EarlyRepaymentPanel({ result, currency }: Props) {
             value={lumpSum}
             onChange={e => setLumpSum(e.target.value)}
             placeholder="10 000"
-            className={inputClass}
+            className={PANEL_INPUT_CLASS}
           />
         </div>
         <div className="flex items-end">
@@ -214,12 +100,12 @@ export default function EarlyRepaymentPanel({ result, currency }: Props) {
       {summary && (
         <>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
-            <Stat label={t('early.balance_at_lump')} value={fmt(summary.balanceAtLumpSum, c)} />
-            <Stat label={t('early.new_duration')} value={`${summary.newTotalMonths} ${t('stats.months')}`} />
-            <Stat label={t('early.months_saved')} value={`${summary.monthsSaved} ${t('stats.months')}`} highlight={summary.monthsSaved > 0} />
-            <Stat label={t('early.orig_interest')} value={fmt(summary.originalTotalInterest, c)} />
-            <Stat label={t('early.new_interest')} value={fmt(summary.newTotalInterest, c)} />
-            <Stat label={t('early.interest_saved')} value={fmt(summary.interestSaved, c)} highlight={summary.interestSaved > 0} />
+            <PanelStat label={t('early.balance_at_lump')} value={fmtCurrency(summary.balanceAtLumpSum, c)} />
+            <PanelStat label={t('early.new_duration')} value={`${summary.newTotalMonths} ${t('stats.months')}`} />
+            <PanelStat label={t('early.months_saved')} value={`${summary.monthsSaved} ${t('stats.months')}`} highlight={summary.monthsSaved > 0} />
+            <PanelStat label={t('early.orig_interest')} value={fmtCurrency(summary.originalTotalInterest, c)} />
+            <PanelStat label={t('early.new_interest')} value={fmtCurrency(summary.newTotalInterest, c)} />
+            <PanelStat label={t('early.interest_saved')} value={fmtCurrency(summary.interestSaved, c)} highlight={summary.interestSaved > 0} />
           </div>
 
           <button
@@ -247,10 +133,10 @@ export default function EarlyRepaymentPanel({ result, currency }: Props) {
                     return (
                       <tr key={i} className={isLumpSumRow ? 'bg-blue-50 dark:bg-blue-900/20' : 'hover:bg-gray-50 dark:hover:bg-gray-800'}>
                         <td className="px-3 py-1.5 font-medium">{row.period}{isLumpSumRow ? ' ★' : ''}</td>
-                        <td className="px-3 py-1.5">{fmt(row.balance, c)}</td>
-                        <td className="px-3 py-1.5">{fmt(row.interest, c)}</td>
-                        <td className="px-3 py-1.5">{fmt(row.principal, c)}</td>
-                        <td className="px-3 py-1.5">{fmt(row.installment, c)}</td>
+                        <td className="px-3 py-1.5">{fmtCurrency(row.balance, c)}</td>
+                        <td className="px-3 py-1.5">{fmtCurrency(row.interest, c)}</td>
+                        <td className="px-3 py-1.5">{fmtCurrency(row.principal, c)}</td>
+                        <td className="px-3 py-1.5">{fmtCurrency(row.installment, c)}</td>
                       </tr>
                     )
                   })}
@@ -261,14 +147,5 @@ export default function EarlyRepaymentPanel({ result, currency }: Props) {
         </>
       )}
     </section>
-  )
-}
-
-function Stat({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
-  return (
-    <div className="rounded-lg border dark:border-gray-700 p-3 flex flex-col gap-1">
-      <span className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide">{label}</span>
-      <span className={`text-base font-semibold ${highlight ? 'text-green-600 dark:text-green-400' : ''}`}>{value}</span>
-    </div>
   )
 }

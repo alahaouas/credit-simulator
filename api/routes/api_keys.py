@@ -10,6 +10,7 @@ from ..auth import hash_api_key, require_user
 from ..constants import API_KEY_DISPLAY_PREFIX_LEN, API_KEY_PREFIX
 from ..db import get_db
 from ..limiter import limiter
+from ..models import ApiKeySummaryResponse, CreatedApiKeyResponse
 
 router = APIRouter()
 
@@ -30,7 +31,7 @@ class CreateKeyRequest(BaseModel):
     name: str
 
 
-@router.get("/keys", summary="List API keys")
+@router.get("/keys", response_model=list[ApiKeySummaryResponse], summary="List API keys")
 def list_keys(
     user_id: str = Depends(require_user),
     db=Depends(get_db),
@@ -47,7 +48,7 @@ def list_keys(
     return resp.data or []
 
 
-@router.post("/keys", status_code=201, summary="Create an API key")
+@router.post("/keys", status_code=201, response_model=CreatedApiKeyResponse, summary="Create an API key")
 @limiter.limit("20/minute")
 def create_key(
     request: Request,
@@ -79,7 +80,11 @@ def create_key(
         "key_prefix": key_prefix,
     }
     resp = db.table("api_keys").insert(payload).execute()
-    row = resp.data[0] if resp.data else payload
+    row = (
+        resp.data[0]
+        if isinstance(getattr(resp, "data", None), list) and resp.data and isinstance(resp.data[0], dict)
+        else payload
+    )
     return {
         "id": row.get("id", ""),
         "name": row["name"],
