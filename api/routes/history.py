@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -40,6 +41,8 @@ def simulation_stats(
     user_id: str = Depends(require_user),
     db=Depends(get_db),
 ) -> dict:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
     resp = (
         db.table("simulations")
         .select("result")
@@ -87,6 +90,19 @@ def list_simulations(
     cursor: str | None = Query(None),
     limit: int = Query(20, ge=1, le=100),
 ) -> dict:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    if cursor is not None:
+        # Unencoded `+` in URL query strings decodes to a space before the TZ offset.
+        normalized_cursor = re.sub(r" (\d{2}:\d{2})$", r"+\1", cursor.strip())
+        try:
+            datetime.fromisoformat(normalized_cursor.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422, detail="cursor must be a valid ISO-8601 timestamp"
+            ) from exc
+        cursor = normalized_cursor
+
     safe = re.sub(r"[^\w\s-]", "", search.strip()) if search else None
     query = (
         db.table("simulations")
@@ -94,7 +110,9 @@ def list_simulations(
         .eq("user_id", user_id)
     )
     if safe:
-        query = query.or_(f"name.ilike.%{safe}%,tags.cs.{{{safe}}}")
+        # Escape SQL ILIKE single-character wildcard `_` (matched by `\w`).
+        safe_like = safe.replace("_", r"\_")
+        query = query.or_(f"name.ilike.%{safe_like}%,tags.cs.{{{safe}}}")
     if cursor:
         query = query.lt("created_at", cursor)
     resp = query.order("created_at", desc=True).limit(limit + 1).execute()
@@ -113,6 +131,8 @@ def get_simulation(
     user_id: str = Depends(require_user),
     db=Depends(get_db),
 ) -> dict:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
     resp = (
         db.table("simulations")
         .select("*")
@@ -132,6 +152,8 @@ def update_simulation_meta(
     user_id: str = Depends(require_user),
     db=Depends(get_db),
 ) -> dict:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
     patch: dict = {}
     if "name" in meta.model_fields_set:
         patch["name"] = meta.name
@@ -158,6 +180,8 @@ def delete_simulation(
     user_id: str = Depends(require_user),
     db=Depends(get_db),
 ) -> None:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
     resp = (
         db.table("simulations")
         .delete()

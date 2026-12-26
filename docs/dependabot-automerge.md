@@ -23,37 +23,37 @@ five-hour session pool as local sessions and can empty it unattended.
 
 ## What it does
 
+Triggered via `workflow_run` when the `CI` workflow completes with `success` on a
+`pull_request` event authored by `dependabot[bot]`. (`pull_request_target` was retired
+after GitHub blocked it by default on public repositories on 2026-12-02.)
+
 | Step | Behaviour |
 |---|---|
-| Gate | Runs only when `pull_request.user.login == 'dependabot[bot]'` and the PR is not a draft |
-| Metadata | `dependabot/fetch-metadata` (pinned to a SHA) reports the update type |
-| Majors | `version-update:semver-major` sets `SKIP=1` and the PR is left open with a notice |
+| Gate | Runs only when `workflow_run.event == 'pull_request'`, `conclusion == 'success'`, and `actor.login == 'dependabot[bot]'` |
+| Metadata | Resolves the matching open non-draft Dependabot PR for `head_sha` via the GitHub API, then reads the `updated-dependencies` block of its head commit, which must be a verified `dependabot[bot]` commit |
+| Majors | Every entry must be `semver-minor` or `semver-patch`; anything else, or missing metadata, sets `skip=1` and leaves the PR open for a human |
 | Wait | Polls `gh pr checks` every 30 s, up to 25 minutes |
-| Merge | `gh pr merge --squash --delete-branch` |
+| Merge | `gh pr merge --squash --match-head-commit <head_sha>`: refused if the PR moved during the wait |
 
-For a **grouped** PR, `update-type` is the highest in the group — one major anywhere in
-the group holds the whole PR back.
+For a **grouped** PR, every entry is checked — one major anywhere in the group holds
+the whole PR back.
+
+Indirect dependencies carry no `update-type` (#211, for example). For those, the majors
+are compared from the `bump <name> from X to Y` text of the same commit message, and `Y`
+must equal the entry's `dependency-version`.
+
+**Never read versions from the PR title or body.** The body quotes release notes, full of
+unrelated versions, and Actions bumps have no minor part (`from 6 to 7`). A parser that
+did so would have merged #160, a major of `actions/checkout`, on the strength of minor
+bumps in its changelog.
 
 ## Two details that are easy to get wrong
 
-**The wait step excludes this workflow's own job by name.** A `pull_request_target` run
-surfaces in the PR's own check list, so `gh pr checks --watch` would end up waiting on
-itself and never return.
-
-This is confirmed, not theoretical. On PR #240 — a documentation-only change — the check
-list read:
-
-```
-Auto-merge patch and minor bumps   skipping
-Python — ruff + pytest             skipping
-Web — Playwright E2E               skipping
-Web — lint + typecheck + build     skipping
-Detect code changes                pass
-```
-
-The first row is this workflow, listed among the PR's own checks. On a real Dependabot
-PR that row is *pending* for as long as the job runs, so without the name filter the
-wait would block on itself until the 30-minute job timeout and never merge anything.
+**The wait step excludes this workflow's own job by name.** A `workflow_run` run is
+attached to the default branch, so it should not appear in the PR's check list. It did
+under the earlier `pull_request_target` trigger (seen on #240), where the job would have
+waited on itself until its timeout. The filter stays so that a change of trigger cannot
+bring that back.
 
 **Check states are matched by allowlist, not denylist.** `gh` reports well over a dozen
 states — `REQUESTED`, `ERROR` and `STALE` among them. An earlier version listed the
@@ -69,9 +69,9 @@ an empty array and keeps waiting.
 
 ## Security
 
-`pull_request_target` runs with the base repository's token and write permissions, so
-the workflow must never check out or execute the PR's code. It does not — every step
-talks to the GitHub API only. Do not add an `actions/checkout` step to this file.
+`workflow_run` runs with the default branch's token and write permissions, so the
+workflow must never check out or execute the PR's code. It does not — every step talks
+to the GitHub API only. Do not add an `actions/checkout` step to this file.
 
 ## Related configuration
 

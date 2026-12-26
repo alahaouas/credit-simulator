@@ -33,12 +33,15 @@ if "*" in _extra:
     )
 _origins = list(DEFAULT_CORS_ORIGINS) + _extra
 
+ALLOWED_CORS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+ALLOWED_CORS_HEADERS = ["Authorization", "Content-Type", "X-Api-Key"]
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=ALLOWED_CORS_METHODS,
+    allow_headers=ALLOWED_CORS_HEADERS,
 )
 
 # No CSP here: the API returns JSON, and /api/docs loads Swagger UI from a CDN.
