@@ -8,20 +8,20 @@ Tracked follow-up items from the December 2026 codebase review (P0/P1 items were
 
 These need access to a dashboard, or a check on the live site. No pull request can do them.
 
-### Urgent: the live site is down for simulations
+### Urgent: Supabase is unreachable
 
-- [ ] **Reinstall Upstash Redis and redeploy.** Since at least 2026-12-26, every rate-limited endpoint (simulations, heatmap, share links, live rates) returns a 500, because the Redis database behind the rate limiter no longer exists.
-  1. Vercel → **Storage** → **Upstash for Redis**: create a database on the free plan, in Frankfurt, and connect it to `credit-simulator` for Production and Preview.
-  2. Check that `REDIS_URL` now has the new address. If `RATE_LIMIT_STORAGE_URL` is also set, remove or update it, because it takes priority.
-  3. Redeploy production, then run a simulation on the live site.
+- [ ] **Restore the Supabase project** `dqfdjtrcxobhwdnxmorh`. Its address no longer resolves, so sign-in, history, preferences, alerts, API keys and share links fail on the live site. Simulations work without signing in.
+  1. Supabase dashboard → open the project → **Restore**. Do it soon: a paused free project can only be restored for a limited time.
+  2. Free accounts have a limited number of active projects, so another one may have to be paused or upgraded first.
+  3. Re-enable "Supabase Keep-Alive" (GitHub → Actions). It last ran on 2026-10-03 and exists to prevent this pause.
+- [x] **Reinstall Upstash Redis and redeploy.** Done on 2026-12-27: free plan, Frankfurt, database `credit-simulator-ratelimit`.
 
 ### Deployments
 
 - [ ] **Re-enable and run "Deploy to Supabase"** (GitHub → Actions). It is disabled and last ran on 2026-09-10. Until it runs, the rate-alert fixes and the migration `010_simulation_stats_rpc.sql` are not live.
-- [ ] **Decide whether "Supabase Keep-Alive" should also be re-enabled.** It is disabled too.
 - [ ] **Allow `/auth/callback**` in Supabase** (Auth → URL Configuration → Redirect URLs), needed before any page links to `/auth?next=...`. See [`docs/supabase-setup.md`](docs/supabase-setup.md).
 
-### Checks on the live site, once simulations work again
+### Checks on the live site, once Supabase is back
 
 - [ ] **History:** sign in, run a simulation from the form, and check that it appears in `/history`.
 - [ ] **Share links:** share that simulation, reload `/history`, and check that the link and its Revoke button are still there.
