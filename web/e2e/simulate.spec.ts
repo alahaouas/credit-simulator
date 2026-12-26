@@ -259,13 +259,13 @@ test('C4: custom profile overrides are included in the simulate request body', a
 
   // Open the details panel first — inputs inside a closed <details> are hidden
   // by the browser regardless of DOM presence
-  await page.locator('details summary').click()
+  await page.locator('details summary', { hasText: 'Customize profile' }).click()
 
   // Wait for profile loading to finish (spinner gone, inputs rendered)
-  await expect(page.locator('details input[type="number"]').first()).toBeVisible({ timeout: 5000 })
+  await expect(page.locator('#custom-profile-overrides input[type="number"]').first()).toBeVisible({ timeout: 5000 })
 
   // Override the annual interest rate to 5 %
-  await page.locator('details input[type="number"]').first().fill('5')
+  await page.locator('#custom-profile-overrides input[type="number"]').first().fill('5')
 
   // Fill mandatory form fields and submit
   await page.locator('#property_price').fill('300000')
@@ -364,9 +364,9 @@ test('C4: best profile quality prefills overrides from annual_rate_best', async 
   await page.goto('/simulate')
   await page.locator('#country').selectOption('FR')
   await page.locator('#profile_quality').selectOption('best')
-  await page.locator('details summary').click()
+  await page.locator('details summary', { hasText: 'Customize profile' }).click()
 
-  await expect(page.locator('details input[type="number"]').first()).toHaveValue('2.9000')
+  await expect(page.locator('#custom-profile-overrides input[type="number"]').first()).toHaveValue('2.9000')
   // The live rate is a market average: it must not replace the 'best' rate.
   await expect(page.getByRole('button', { name: /refresh live rate/i })).toHaveCount(0)
 })
