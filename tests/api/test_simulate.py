@@ -415,3 +415,41 @@ class TestSimulateAll:
         assert response["results"]["minimize_down_payment"] is None
         for pref in ALL_PREFS - {"minimize_down_payment"}:
             assert isinstance(response["results"][pref], dict), f"{pref}: expected non-null result"
+
+
+# ---------------------------------------------------------------------------
+# POST /api/simulate/heatmap
+# ---------------------------------------------------------------------------
+
+class TestSimulateHeatmap:
+    def test_returns_200_with_cells(self):
+        resp = client.post("/api/simulate/heatmap", json=BASE)
+        assert resp.status_code == 200
+        body = resp.json()
+        assert "cells" in body
+        assert isinstance(body["cells"], list)
+        assert len(body["cells"]) > 0
+        cell = body["cells"][0]
+        assert {"down_payment", "duration_months", "total_cost", "monthly_installment"} <= set(cell)
+
+    def test_infeasible_inputs_return_422(self):
+        assert client.post("/api/simulate/heatmap", json=INFEASIBLE_PAYLOAD).status_code == 422
+
+    def test_resolves_optional_user_for_rate_limit_bucket(self, mock_db):
+        """Authenticated callers go through optional_user so limiter keys on user:<id>."""
+        resp = client.post("/api/simulate/heatmap", json=BASE, headers={"Authorization": BEARER})
+        assert resp.status_code == 200
+        mock_db.auth.get_user.assert_called_once()
+
+    def test_auth_backend_error_returns_503(self):
+        db = make_db_mock(auth_fail=True)
+        app.dependency_overrides[get_db] = lambda: db
+        try:
+            resp = client.post(
+                "/api/simulate/heatmap",
+                json=BASE,
+                headers={"Authorization": "Bearer anything"},
+            )
+            assert resp.status_code == 503
+        finally:
+            app.dependency_overrides.clear()

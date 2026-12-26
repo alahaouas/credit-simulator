@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { getSharedSimulation, ApiError, SimulateResponse } from '@/lib/api'
+import { getSharedSimulation, ApiError, OptimizedResult } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { DarkModeToggle } from '@/components/DarkModeToggle'
 import { LocaleToggle } from '@/components/LocaleToggle'
@@ -42,7 +42,7 @@ export default function SharePage() {
     id: string
     created_at: string
     name?: string | null
-    result: SimulateResponse
+    result: OptimizedResult
   } | null>(null)
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
@@ -76,7 +76,7 @@ export default function SharePage() {
     )
   }
 
-  const result = data.result.result
+  const result = data.result
   const plan = result.plan
   const currency = result.currency ?? '€'
 
@@ -106,7 +106,7 @@ export default function SharePage() {
         <MetricRow label={t('results.loan_principal')} value={fmt(result.loan_principal, currency)} />
         <MetricRow label={t('results.duration')} value={`${result.loan_duration_months} mo`} />
         <MetricRow label={t('results.monthly_installment')} value={fmt(plan.monthly_installment, currency)} />
-        <MetricRow label={t('results.interest_rate')} value={`${parseFloat(plan.annual_interest_rate).toFixed(3)} %`} />
+        <MetricRow label={t('results.interest_rate')} value={`${(parseFloat(plan.annual_interest_rate) * 100).toFixed(2)}%`} />
         <MetricRow label={t('results.total_interest')} value={fmt(plan.total_interest_paid, currency)} />
         <MetricRow label={t('results.total_cost')} value={fmt(plan.total_cost_of_credit, currency)} />
       </div>

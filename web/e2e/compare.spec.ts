@@ -31,4 +31,7 @@ test('compare page renders a metric table for the selected simulations', async (
   await expect(page.getByText('Total cost')).toBeVisible()
   await expect(page.getByText('Sim id-a')).toBeVisible()
   await expect(page.getByText('Sim id-b')).toBeVisible()
+  // Percentages are scaled from decimal fractions (0.0345 -> 3.45%, 0.8960 -> 89.60%)
+  await expect(page.getByText('3.45%').first()).toBeVisible()
+  await expect(page.getByText('89.60%').first()).toBeVisible()
 })

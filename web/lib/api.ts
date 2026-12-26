@@ -218,7 +218,7 @@ export async function updateSimulationMeta(
   meta: { name?: string | null; tags?: string[] },
   accessToken: string
 ) {
-  const res = await fetch(`/api/simulations/${id}`, {
+  const res = await fetch(`/api/simulations/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
     body: JSON.stringify(meta),
@@ -231,18 +231,25 @@ export async function updateSimulationMeta(
 }
 
 export async function getSimulation(id: string, accessToken: string) {
-  const res = await fetch(`/api/simulations/${id}`, {
+  const res = await fetch(`/api/simulations/${encodeURIComponent(id)}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }))
     throw new ApiError(res.status, err.detail ?? res.statusText)
   }
-  return res.json() as Promise<{ id: string; created_at: string; name?: string | null; inputs: SimulateRequest; result: SimulateResponse }>
+  return res.json() as Promise<{
+    id: string
+    created_at: string
+    name?: string | null
+    inputs: SimulateRequest
+    result: OptimizedResult
+    schedule?: AmortizationRow[] | null
+  }>
 }
 
 export async function deleteSimulation(id: string, accessToken: string) {
-  const res = await fetch(`/api/simulations/${id}`, {
+  const res = await fetch(`/api/simulations/${encodeURIComponent(id)}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${accessToken}` },
   })
@@ -255,7 +262,7 @@ export async function deleteSimulation(id: string, accessToken: string) {
 // --- Share tokens (A5) ---
 
 export async function generateShareToken(id: string, accessToken: string): Promise<string> {
-  const res = await fetch(`/api/simulations/${id}/share`, {
+  const res = await fetch(`/api/simulations/${encodeURIComponent(id)}/share`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}` },
   })
@@ -268,7 +275,7 @@ export async function generateShareToken(id: string, accessToken: string): Promi
 }
 
 export async function revokeShareToken(id: string, accessToken: string): Promise<void> {
-  const res = await fetch(`/api/simulations/${id}/share`, {
+  const res = await fetch(`/api/simulations/${encodeURIComponent(id)}/share`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${accessToken}` },
   })
@@ -282,9 +289,9 @@ export async function getSharedSimulation(token: string): Promise<{
   id: string
   created_at: string
   name?: string | null
-  result: SimulateResponse
+  result: OptimizedResult
 }> {
-  const res = await fetch(`/api/share/${token}`)
+  const res = await fetch(`/api/share/${encodeURIComponent(token)}`)
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }))
     throw new ApiError(res.status, err.detail ?? res.statusText)
@@ -385,7 +392,7 @@ export async function listProfiles(): Promise<ProfilesResponse> {
 }
 
 export async function getProfile(country: string): Promise<CountryProfile> {
-  const res = await fetch(`/api/profiles/${country}`)
+  const res = await fetch(`/api/profiles/${encodeURIComponent(country)}`)
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }))
     throw new ApiError(res.status, err.detail ?? res.statusText)
@@ -396,7 +403,7 @@ export async function getProfile(country: string): Promise<CountryProfile> {
 export async function refreshRate(
   country: string,
 ): Promise<{ country: string; annual_rate_average: string }> {
-  const res = await fetch(`/api/profiles/${country}/refresh`, { method: 'POST' })
+  const res = await fetch(`/api/profiles/${encodeURIComponent(country)}/refresh`, { method: 'POST' })
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }))
     throw new ApiError(res.status, err.detail ?? res.statusText)
@@ -444,7 +451,7 @@ export async function createAlert(
 }
 
 export async function deleteAlert(id: string, accessToken: string): Promise<void> {
-  const res = await fetch(`/api/alerts/${id}`, {
+  const res = await fetch(`/api/alerts/${encodeURIComponent(id)}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${accessToken}` },
   })
@@ -493,7 +500,7 @@ export async function createApiKey(name: string, accessToken: string): Promise<C
 }
 
 export async function deleteApiKey(id: string, accessToken: string): Promise<void> {
-  const res = await fetch(`/api/keys/${id}`, {
+  const res = await fetch(`/api/keys/${encodeURIComponent(id)}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${accessToken}` },
   })

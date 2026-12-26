@@ -42,6 +42,7 @@ export const config = {
   // services"), and middleware defaults to the Edge runtime.
   runtime: 'nodejs',
   matcher: [
+    '/alerts/:path*',
     '/auth/:path*',
     '/history/:path*',
     '/preferences/:path*',

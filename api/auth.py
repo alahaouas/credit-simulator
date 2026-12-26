@@ -15,28 +15,40 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import logging
+import re
 from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request
 
+from .constants import API_KEY_PREFIX
 from .db import get_db
+from .limiter import limit_api_key_attempts
 
 logger = logging.getLogger(__name__)
 
-# supabase-py / gotrue surface their auth-rejection errors via AuthApiError.
-# If the import shape ever changes, AuthRejected falls back to a sentinel so
-# the isinstance check is always safe.
+# supabase-py >= 2.x moved AuthApiError from gotrue.errors to supabase_auth.errors.
+# Try supabase_auth first, then legacy gotrue, falling back to a sentinel only if
+# neither package is installed.
 try:
-    from gotrue.errors import AuthApiError as _AuthRejected  # type: ignore[import-not-found]
-except ImportError:  # pragma: no cover - defensive
-    class _AuthRejected(Exception):
-        pass
+    from supabase_auth.errors import AuthApiError as _AuthRejected  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - legacy supabase-py fallback
+    try:
+        from gotrue.errors import AuthApiError as _AuthRejected  # type: ignore[import-not-found]
+    except ImportError:
+        class _AuthRejected(Exception):
+            pass
 
 AuthRejected = _AuthRejected
 
+# AuthApiError also covers GoTrue's own 429 and 500 responses. Only these statuses
+# say something about the token; the rest are backend failures (503).
+_TOKEN_REJECTED_STATUSES = frozenset({400, 401, 403, 404})
+
 _API_KEY_SALT = b"credit-simulator/api-key/v1"
 _API_KEY_ITERATIONS = 600_000
+# Generated keys are API_KEY_PREFIX ("csim_") + 64 lowercase hex chars (32 random bytes).
+_API_KEY_RE = re.compile(rf"^{re.escape(API_KEY_PREFIX)}[0-9a-f]{{64}}$")
 
 
 def hash_api_key(key: str) -> str:
@@ -57,16 +69,19 @@ def optional_user(
 
     Checks Bearer token first, then X-Api-Key.
     Raises 503 if auth material is provided but Supabase is not configured,
-    or if the auth backend errors unexpectedly.
+    or if the auth backend errors unexpectedly, and 429 when one address sends
+    too many API keys.
     A verified user id is also stored on ``request.state.user_id``, which the
     rate limiter uses as the bucket key (api/limiter.py).
     """
-    user_id = _resolve_user(authorization, x_api_key, db)
+    user_id = _resolve_user(request, authorization, x_api_key, db)
     request.state.user_id = user_id
     return user_id
 
 
-def _resolve_user(authorization: str | None, x_api_key: str | None, db) -> str | None:
+def _resolve_user(
+    request: Request, authorization: str | None, x_api_key: str | None, db
+) -> str | None:
     # --- Bearer token (Supabase JWT) ---
     if authorization is not None and authorization.startswith("Bearer "):
         if db is None:
@@ -74,9 +89,12 @@ def _resolve_user(authorization: str | None, x_api_key: str | None, db) -> str |
         token = authorization.removeprefix("Bearer ")
         try:
             resp = db.auth.get_user(token)
-        except AuthRejected:
-            return None
         except Exception as exc:
+            if (
+                isinstance(exc, AuthRejected)
+                and getattr(exc, "status", None) in _TOKEN_REJECTED_STATUSES
+            ):
+                return None
             logger.warning("auth backend error verifying Bearer token: %s", exc)
             raise HTTPException(status_code=503, detail="Authentication service error") from exc
         if resp is None or resp.user is None:
@@ -87,6 +105,11 @@ def _resolve_user(authorization: str | None, x_api_key: str | None, db) -> str |
     if x_api_key is not None:
         if db is None:
             raise HTTPException(status_code=503, detail="Authentication service not configured")
+        # Malformed keys never reach PBKDF2 (600k iterations). A made-up key with the
+        # right shape does, so attempts are also capped per address before hashing.
+        if not _API_KEY_RE.fullmatch(x_api_key):
+            return None
+        limit_api_key_attempts(request)
         key_hash = hash_api_key(x_api_key)
         try:
             resp = (

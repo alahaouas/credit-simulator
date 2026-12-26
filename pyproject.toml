@@ -54,14 +54,15 @@ entrypoint = "api.vercel:app"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "--tb=short -q --cov=src/credit_simulator --cov-report=term-missing --cov-report=html:htmlcov"
+addopts = "--tb=short -q --cov=src/credit_simulator --cov=api --cov-report=term-missing --cov-report=html:htmlcov"
 
 [tool.coverage.run]
 branch = true
-source = ["src/credit_simulator"]
+source = ["src/credit_simulator", "api"]
 omit = [
     "src/credit_simulator/__main__.py",
     "src/credit_simulator/cli.py",    # interactive CLI — covered by integration tests separately
+    "api/vercel.py",                  # Vercel serverless entrypoint wrapper
 ]
 
 [tool.coverage.report]

@@ -7,11 +7,10 @@ import {
   COUNTRIES,
   OPTIMIZATION_PREFERENCES,
   DEFAULT_OPTIMIZATION_PREFERENCE,
-  SESSION_RESULT_KEY,
-  SESSION_INPUTS_KEY,
   SESSION_CLONE_KEY,
   type ProfileQuality,
 } from '@/lib/constants'
+import { storeResultSession } from '@/lib/resultSession'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
 import { useTour } from '@/hooks/useTour'
 import TourTooltip from '@/components/TourTooltip'
@@ -214,8 +213,7 @@ export default function SimulatorForm() {
         if (!isNaN(dur) && dur > 0) req.max_loan_duration_months = dur
       }
       const result = await simulate(req)
-      sessionStorage.setItem(SESSION_RESULT_KEY, JSON.stringify(result))
-      sessionStorage.setItem(SESSION_INPUTS_KEY, JSON.stringify(req))
+      storeResultSession(result, req)
       router.push('/results')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('form.error_generic'))
