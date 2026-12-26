@@ -103,7 +103,7 @@ def _fetch_boe() -> Decimal:
     """
     url = (
         "https://www.bankofengland.co.uk/boeapps/database/_iadb-FromShowColumns.asp"
-        "?csv.x=yes&Datefrom=01/Jan/2024&Dateto=now&SeriesCodes=IUMTLMV&CSVF=TT&UsingCodes=Y"
+        "?csv.x=yes&Datefrom=01/Jan/2024&Dateto=now&SeriesCodes=IUMTLMV&CSVF=TN&UsingCodes=Y"
     )
     try:
         resp = requests.get(url, headers=_HEADERS, timeout=_TIMEOUT)

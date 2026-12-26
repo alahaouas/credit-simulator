@@ -64,7 +64,7 @@ async function fetchEcbRate(country: string): Promise<number> {
 async function fetchBoeRate(): Promise<number> {
   const url =
     'https://www.bankofengland.co.uk/boeapps/database/_iadb-FromShowColumns.asp' +
-    '?csv.x=yes&Datefrom=01/Jan/2024&Dateto=now&SeriesCodes=IUMTLMV&CSVF=TT&UsingCodes=Y'
+    '?csv.x=yes&Datefrom=01/Jan/2024&Dateto=now&SeriesCodes=IUMTLMV&CSVF=TN&UsingCodes=Y'
   const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
   if (!res.ok) throw new Error(`BoE API error ${res.status}`)
   return parseBoeCsvLatest(await res.text())
