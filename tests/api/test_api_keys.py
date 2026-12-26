@@ -134,6 +134,24 @@ class TestCreateApiKey:
         mock_db.table.assert_called_with("api_keys")
         mock_db.table.return_value.insert.assert_called_once()
 
+    def test_overlong_name_returns_422(self, mock_db):
+        resp = client.post(
+            "/api/keys", json={"name": "a" * 101}, headers={"Authorization": BEARER}
+        )
+        assert resp.status_code == 422
+
+    def test_per_user_cap_returns_422(self):
+        from api.routes.api_keys import MAX_API_KEYS_PER_USER
+
+        existing = [{"id": f"k-{i}"} for i in range(MAX_API_KEYS_PER_USER)]
+        db = make_db_mock(rows=existing)
+        app.dependency_overrides[get_db] = lambda: db
+        try:
+            resp = client.post("/api/keys", json={"name": "one-too-many"}, headers={"Authorization": BEARER})
+            assert resp.status_code == 422
+        finally:
+            app.dependency_overrides.clear()
+
 
 # ---------------------------------------------------------------------------
 # DELETE /api/keys/{key_id}

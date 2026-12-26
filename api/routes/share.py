@@ -9,10 +9,11 @@ from __future__ import annotations
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..auth import require_user
 from ..db import get_db
+from ..limiter import limiter
 
 router = APIRouter()
 
@@ -82,7 +83,9 @@ def revoke_share_token(
 
 
 @router.get("/share/{token}", summary="Fetch a shared simulation (no auth required)")
+@limiter.limit("30/minute")
 def get_shared_simulation(
+    request: Request,
     token: str,
     db=Depends(get_db),
 ) -> dict:

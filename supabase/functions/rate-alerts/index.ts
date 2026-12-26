@@ -19,7 +19,7 @@
  *                      spam users with emails and hammer upstream rate APIs.
  */
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.121.0'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -27,8 +27,50 @@ const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? ''
 const FRED_API_KEY = Deno.env.get('FRED_API_KEY') ?? ''
 const RESEND_FROM = Deno.env.get('RESEND_FROM') ?? 'alerts@creditsimulator.app'
 const CRON_SECRET = Deno.env.get('CRON_SECRET') ?? ''
+const ALERT_COOLDOWN_DAYS = Math.max(1, Number.parseInt(Deno.env.get('ALERT_COOLDOWN_DAYS') ?? '7', 10) || 7)
+const FETCH_TIMEOUT_MS = 10_000
 
 const ECB_COUNTRIES = new Set(['FR', 'DE', 'ES', 'IT', 'PT'])
+
+/** Constant-time string equality check over UTF-8 bytes. */
+function timingSafeEqualStr(a: string, b: string): boolean {
+  const enc = new TextEncoder()
+  const bufA = enc.encode(a)
+  const bufB = enc.encode(b)
+  const len = Math.max(bufA.length, bufB.length)
+  let diff = bufA.length ^ bufB.length
+  for (let i = 0; i < len; i++) {
+    diff |= (bufA[i] ?? 0) ^ (bufB[i] ?? 0)
+  }
+  return diff === 0
+}
+
+/**
+ * Parse a decimal-fraction rate string (e.g. "0.035") into integer micro-units
+ * (1e6 = 100%, 35_000 = 3.5%) to avoid IEEE-754 threshold drift.
+ */
+function parseFractionToMicros(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) return null
+  const [whole, frac = ''] = trimmed.split('.')
+  const padded = (frac + '000000').slice(0, 6)
+  const val = Number(whole) * 1_000_000 + Number(padded)
+  return Number.isSafeInteger(val) ? val : null
+}
+
+/** Parse a percentage string (e.g. "3.52") into integer micro-units (35_200). */
+function parsePercentToMicros(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) return null
+  const [whole, frac = ''] = trimmed.split('.')
+  const padded = (frac + '0000').slice(0, 4)
+  const val = Number(whole) * 10_000 + Number(padded)
+  return Number.isSafeInteger(val) ? val : null
+}
+
+function formatMicrosAsPercent(micros: number): string {
+  return (micros / 10_000).toFixed(2)
+}
 
 // ---------------------------------------------------------------------------
 // Rate fetchers (mirrors Python fetcher.py logic)
@@ -38,7 +80,7 @@ async function fetchEcbRate(country: string): Promise<number> {
   const url =
     `https://data.ecb.europa.eu/api/v1/data/MIR/` +
     `M.${country}.B.A2C.F.R.A.2250.EUR.N?lastNObservations=1&format=jsondata`
-  const res = await fetch(url)
+  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
   if (!res.ok) throw new Error(`ECB API error ${res.status} for ${country}`)
   const data = await res.json()
   const series = data.dataSets[0].series
@@ -46,15 +88,17 @@ async function fetchEcbRate(country: string): Promise<number> {
   const observations = series[seriesKey].observations
   const obsKey = Object.keys(observations)[0]
   const value = observations[obsKey][0]
-  if (value === null) throw new Error(`ECB returned null for ${country}`)
-  return value / 100
+  if (value === null || value === undefined) throw new Error(`ECB returned null for ${country}`)
+  const micros = parsePercentToMicros(String(value))
+  if (micros === null) throw new Error(`Invalid ECB rate value for ${country}`)
+  return micros
 }
 
 async function fetchBoeRate(): Promise<number> {
   const url =
     'https://www.bankofengland.co.uk/boeapps/database/_iadb-FromShowColumns.asp' +
     '?csv.x=yes&Datefrom=01/Jan/2024&Dateto=now&SeriesCodes=IUMTLMV&CSVF=TT&UsingCodes=Y'
-  const res = await fetch(url)
+  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
   if (!res.ok) throw new Error(`BoE API error ${res.status}`)
   const text = await res.text()
   const lines = text.trim().split('\n')
@@ -70,20 +114,24 @@ async function fetchBoeRate(): Promise<number> {
     }
   }
   if (!lastValue) throw new Error('No rate data in BoE response')
-  return parseFloat(lastValue) / 100
+  const micros = parsePercentToMicros(lastValue)
+  if (micros === null) throw new Error('Invalid BoE rate value')
+  return micros
 }
 
 async function fetchFredRate(): Promise<number> {
   if (!FRED_API_KEY) throw new Error('FRED_API_KEY not configured')
   const url =
     `https://api.stlouisfed.org/fred/series/observations` +
-    `?series_id=MORTGAGE30US&api_key=${FRED_API_KEY}&file_type=json&sort_order=desc&limit=1`
-  const res = await fetch(url)
+    `?series_id=MORTGAGE30US&api_key=${encodeURIComponent(FRED_API_KEY)}&file_type=json&sort_order=desc&limit=1`
+  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
   if (!res.ok) throw new Error(`FRED API error ${res.status}`)
   const data = await res.json()
   const value = data.observations?.[0]?.value
   if (!value || value === '.') throw new Error('FRED returned no data')
-  return parseFloat(value) / 100
+  const micros = parsePercentToMicros(String(value))
+  if (micros === null) throw new Error('Invalid FRED rate value')
+  return micros
 }
 
 async function fetchRate(country: string): Promise<number | null> {
@@ -93,7 +141,7 @@ async function fetchRate(country: string): Promise<number | null> {
     if (country === 'US') return await fetchFredRate()
     return null // BE and any future countries without an online source
   } catch (err) {
-    console.error(`Rate fetch failed for ${country}:`, err)
+    console.error(`Rate fetch failed for ${country}:`, err instanceof Error ? err.message : 'unknown error')
     return null
   }
 }
@@ -105,17 +153,18 @@ async function fetchRate(country: string): Promise<number | null> {
 async function sendEmail(
   to: string,
   country: string,
-  targetRate: number,
-  currentRate: number,
+  targetMicros: number,
+  currentMicros: number,
 ): Promise<void> {
   if (!RESEND_API_KEY) {
     console.warn('RESEND_API_KEY not set — skipping email to', to)
     return
   }
-  const targetPct = (targetRate * 100).toFixed(2)
-  const currentPct = (currentRate * 100).toFixed(2)
+  const targetPct = formatMicrosAsPercent(targetMicros)
+  const currentPct = formatMicrosAsPercent(currentMicros)
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${RESEND_API_KEY}`,
@@ -146,7 +195,8 @@ async function sendEmail(
 Deno.serve(async (req: Request) => {
   // Fail closed: if CRON_SECRET isn't configured, reject every request
   // rather than silently allowing unauthenticated invocations through.
-  if (!CRON_SECRET || req.headers.get('x-cron-secret') !== CRON_SECRET) {
+  const providedSecret = req.headers.get('x-cron-secret') ?? ''
+  if (!CRON_SECRET || !timingSafeEqualStr(providedSecret, CRON_SECRET)) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' },
@@ -157,11 +207,12 @@ Deno.serve(async (req: Request) => {
 
   const { data: alerts, error } = await supabase
     .from('rate_alerts')
-    .select('id, user_id, country, target_rate')
+    .select('id, user_id, country, target_rate, last_notified_at')
     .eq('active', true)
 
   if (error) {
-    return new Response(JSON.stringify({ error: error.message }), {
+    console.error('Failed to query rate_alerts:', error.message)
+    return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' },
     })
@@ -180,23 +231,40 @@ Deno.serve(async (req: Request) => {
     rates[country] = await fetchRate(country)
   }
 
+  const cooldownMs = ALERT_COOLDOWN_DAYS * 24 * 60 * 60 * 1000
+  const nowMs = Date.now()
+  const emailCache = new Map<string, string | null>()
+
   let triggered = 0
   for (const alert of alerts) {
     try {
-      const currentRate = rates[alert.country]
-      if (currentRate === null) continue
+      // Respect notification cooldown so a triggered alert does not spam daily.
+      if (alert.last_notified_at) {
+        const lastMs = Date.parse(alert.last_notified_at)
+        if (Number.isFinite(lastMs) && nowMs - lastMs < cooldownMs) {
+          continue
+        }
+      }
 
-      const targetRate = parseFloat(alert.target_rate)
-      if (!Number.isFinite(targetRate)) {
+      const currentMicros = rates[alert.country]
+      if (currentMicros === null || currentMicros === undefined) continue
+
+      const targetMicros = parseFractionToMicros(String(alert.target_rate))
+      if (targetMicros === null) {
         console.error(`Invalid target_rate for alert ${alert.id}: ${alert.target_rate}`)
         continue
       }
-      if (currentRate > targetRate) continue
+      if (currentMicros > targetMicros) continue
 
-      const { data: { user } } = await supabase.auth.admin.getUserById(alert.user_id)
-      if (!user?.email) continue
+      let email = emailCache.get(alert.user_id)
+      if (email === undefined) {
+        const { data: { user } } = await supabase.auth.admin.getUserById(alert.user_id)
+        email = user?.email ?? null
+        emailCache.set(alert.user_id, email)
+      }
+      if (!email) continue
 
-      await sendEmail(user.email, alert.country, targetRate, currentRate)
+      await sendEmail(email, alert.country, targetMicros, currentMicros)
       await supabase
         .from('rate_alerts')
         .update({ last_notified_at: new Date().toISOString() })

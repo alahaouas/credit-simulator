@@ -45,6 +45,14 @@ class TestCorsOrigins:
         origins = _reload_app({"ALLOWED_ORIGINS": ""})
         assert origins.count("http://localhost:3000") == 1
 
+    def test_wildcard_allowed_origin_raises_runtime_error(self):
+        import pytest
+
+        with pytest.raises(RuntimeError, match="ALLOWED_ORIGINS must not contain"):
+            _reload_app({"ALLOWED_ORIGINS": "*"})
+        # Restore clean module state for subsequent tests
+        _reload_app({"ALLOWED_ORIGINS": ""})
+
 
 class TestSecurityHeaders:
     """Every response path carries the same security headers: success, error and CORS preflight."""

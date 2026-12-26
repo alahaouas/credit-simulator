@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { injectSession, mockSupabaseAuth } from './fixtures'
+import { injectSession, mockSupabaseAuth, MOCK_RESULT } from './fixtures'
 
 const MOCK_STATS = {
   total_count: 2,
@@ -253,6 +253,31 @@ test.describe('history clone (A2)', () => {
     await expect(page.locator('#property_price')).toHaveValue('300000')
     await expect(page.locator('#monthly_net_income')).toHaveValue('4000')
     await expect(page.locator('#available_savings')).toHaveValue('80000')
+  })
+
+  test('View navigates to /results and renders saved OptimizedResult without crashing', async ({ page }) => {
+    await mockStats(page)
+    await mockList(page, [SIM_A])
+    await page.route(/\/api\/simulations\/id-a$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ...SIM_A,
+          result: MOCK_RESULT,
+          schedule: null,
+        }),
+      })
+    })
+
+    await page.goto('/history')
+    await expect(page.locator('ul li').first()).toContainText('Brussels apartment')
+
+    await page.locator('ul li').first().getByRole('button', { name: 'View' }).click()
+
+    await page.waitForURL(/\/results$/)
+    await expect(page.getByText('€1,407.70')).toBeVisible()
+    await expect(page.getByText('3.45%')).toBeVisible()
   })
 })
 

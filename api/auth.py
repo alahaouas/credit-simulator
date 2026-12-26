@@ -15,28 +15,35 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import logging
+import re
 from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request
 
+from .constants import API_KEY_PREFIX
 from .db import get_db
 
 logger = logging.getLogger(__name__)
 
-# supabase-py / gotrue surface their auth-rejection errors via AuthApiError.
-# If the import shape ever changes, AuthRejected falls back to a sentinel so
-# the isinstance check is always safe.
+# supabase-py >= 2.x moved AuthApiError from gotrue.errors to supabase_auth.errors.
+# Try supabase_auth first, then legacy gotrue, falling back to a sentinel only if
+# neither package is installed.
 try:
-    from gotrue.errors import AuthApiError as _AuthRejected  # type: ignore[import-not-found]
-except ImportError:  # pragma: no cover - defensive
-    class _AuthRejected(Exception):
-        pass
+    from supabase_auth.errors import AuthApiError as _AuthRejected  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - legacy supabase-py fallback
+    try:
+        from gotrue.errors import AuthApiError as _AuthRejected  # type: ignore[import-not-found]
+    except ImportError:
+        class _AuthRejected(Exception):
+            pass
 
 AuthRejected = _AuthRejected
 
 _API_KEY_SALT = b"credit-simulator/api-key/v1"
 _API_KEY_ITERATIONS = 600_000
+# Generated keys are API_KEY_PREFIX ("csim_") + 64 lowercase hex chars (32 random bytes).
+_API_KEY_RE = re.compile(rf"^{re.escape(API_KEY_PREFIX)}[0-9a-f]{{64}}$")
 
 
 def hash_api_key(key: str) -> str:
@@ -87,6 +94,10 @@ def _resolve_user(authorization: str | None, x_api_key: str | None, db) -> str |
     if x_api_key is not None:
         if db is None:
             raise HTTPException(status_code=503, detail="Authentication service not configured")
+        # Fast-reject malformed keys before running 600k PBKDF2 iterations so
+        # unauthenticated callers cannot trigger CPU exhaustion with arbitrary headers.
+        if not _API_KEY_RE.fullmatch(x_api_key):
+            return None
         key_hash = hash_api_key(x_api_key)
         try:
             resp = (

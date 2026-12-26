@@ -9,7 +9,7 @@ import {
   getSimulationStats,
   ApiError, SimulateRequest, SimulationStats, SavedSimulation,
 } from '@/lib/api'
-import { DEFAULT_COUNTRY, SESSION_RESULT_KEY, SESSION_CLONE_KEY } from '@/lib/constants'
+import { DEFAULT_COUNTRY, SESSION_INPUTS_KEY, SESSION_RESULT_KEY, SESSION_CLONE_KEY } from '@/lib/constants'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
 import { useShareToken } from '@/hooks/useShareToken'
 import { LocaleToggle } from '@/components/LocaleToggle'
@@ -178,7 +178,13 @@ export default function HistoryPage() {
     if (!session) return
     try {
       const sim = await getSimulation(id, session.access_token)
-      sessionStorage.setItem(SESSION_RESULT_KEY, JSON.stringify(sim.result))
+      sessionStorage.setItem(
+        SESSION_RESULT_KEY,
+        JSON.stringify({ result: sim.result, sweet_spot: null, schedule: sim.schedule ?? null })
+      )
+      if (sim.inputs) {
+        sessionStorage.setItem(SESSION_INPUTS_KEY, JSON.stringify(sim.inputs))
+      }
       router.push('/results')
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t('error.generic'))

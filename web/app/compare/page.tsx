@@ -30,7 +30,7 @@ function fmtCurrency(n: number, currency: string) {
 }
 
 function fmtPct(n: number) {
-  return `${n.toFixed(3)} %`
+  return `${(n * 100).toFixed(2)}%`
 }
 
 function fmtMonths(n: number) {
@@ -202,8 +202,8 @@ function CompareInner() {
           id: r.id,
           created_at: r.created_at,
           name: r.name,
-          result: r.result.result,
-          plan: r.result.result.plan,
+          result: r.result,
+          plan: r.result.plan,
         })))
       } catch (e) {
         setError(e instanceof ApiError ? e.message : t('compare.error'))
