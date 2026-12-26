@@ -13,6 +13,7 @@ Covers:
 """
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from api.db import get_db
@@ -129,6 +130,32 @@ class TestListSimulations:
             headers={"Authorization": BEARER},
         )
         assert resp.status_code == 422
+
+    @pytest.mark.parametrize(
+        ("expires_at", "expected"),
+        [
+            (None, "tok"),
+            ("2999-01-01T00:00:00+00:00", "tok"),
+            ("2020-01-01T00:00:00+00:00", None),
+        ],
+    )
+    def test_list_returns_only_active_share_tokens(self, expires_at, expected):
+        """The history page needs the token to show and revoke a link after a reload."""
+        db = make_db_mock(
+            rows=[{**SAMPLE_SIM, "share_token": "tok", "share_token_expires_at": expires_at}]
+        )
+        app.dependency_overrides[get_db] = lambda: db
+        try:
+            headers = {"Authorization": BEARER}
+            listed = client.get("/api/simulations", headers=headers).json()["items"][0]
+            assert listed["share_token"] == expected
+            selected = db.table.return_value.select.call_args[0][0].split(",")
+            assert {"share_token", "share_token_expires_at"} <= set(selected)
+
+            patched = client.patch(f"/api/simulations/{SIM_ID}", json={"name": "x"}, headers=headers)
+            assert patched.json()["share_token"] == expected
+        finally:
+            app.dependency_overrides.clear()
 
     def test_next_cursor_set_when_more_pages_exist(self):
         # Return limit+1 rows; backend should set next_cursor and trim to limit

@@ -184,8 +184,10 @@ export interface SavedSimulation {
   id: string
   created_at: string
   inputs: SimulateRequest
+  result: OptimizedResult
   name?: string | null
   tags?: string[] | null
+  /** Null when the simulation is not shared, or when the link has expired. */
   share_token?: string | null
 }
 
