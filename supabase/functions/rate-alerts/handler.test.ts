@@ -89,6 +89,69 @@ describe('createRateAlertsHandler', () => {
     assert.deepEqual(notified, [['alert-1', '2026-12-26T12:00:00.000Z']])
   })
 
+  it('notifies only when the current rate is at or below the target', async () => {
+    const cases: Array<[string, number | null, number]> = [
+      ['just above the target', 30_001, 0],
+      ['equal to the target', 30_000, 1],
+      ['below the target', 29_999, 1],
+      ['rate unavailable', null, 0],
+    ]
+    for (const [label, currentMicros, expected] of cases) {
+      let emailsSent = 0
+      const notified: string[] = []
+      const handler = createRateAlertsHandler(
+        makeDeps({
+          listActiveAlerts: async () => ({
+            data: [
+              { id: 'alert-1', user_id: 'user-1', country: 'FR', target_rate: '0.030', last_notified_at: null },
+            ],
+            error: null,
+          }),
+          fetchRate: async () => currentMicros,
+          sendEmail: async () => {
+            emailsSent++
+            return true
+          },
+          markNotified: async (id) => {
+            notified.push(id)
+            return null
+          },
+        }),
+      )
+
+      const res = await handler(makeReq('top-secret'))
+      assert.deepEqual(await res.json(), { triggered: expected, checked: 1 }, label)
+      assert.equal(emailsSent, expected, label)
+      assert.equal(notified.length, expected, label)
+    }
+  })
+
+  it('logs a failed email lookup and retries it for the next alert of that user', async () => {
+    let lookups = 0
+    const errors: string[] = []
+    const alerts: ActiveRateAlert[] = [
+      { id: 'a1', user_id: 'user-1', country: 'FR', target_rate: '0.035', last_notified_at: null },
+      { id: 'a2', user_id: 'user-1', country: 'FR', target_rate: '0.035', last_notified_at: null },
+    ]
+    const handler = createRateAlertsHandler(
+      makeDeps({
+        listActiveAlerts: async () => ({ data: alerts, error: null }),
+        getUserEmail: async () => {
+          lookups++
+          if (lookups === 1) throw new Error('auth backend unavailable')
+          return 'user-1@example.com'
+        },
+        logger: { error: (...args: unknown[]) => errors.push(args.join(' ')) },
+      }),
+    )
+
+    const res = await handler(makeReq('top-secret'))
+    assert.deepEqual(await res.json(), { triggered: 1, checked: 2 })
+    assert.equal(lookups, 2)
+    assert.equal(errors.length, 1)
+    assert.match(errors[0], /a1.*auth backend unavailable/)
+  })
+
   it('does not record cooldown when sendEmail returns false (Resend unconfigured)', async () => {
     const notified: string[] = []
     const alert: ActiveRateAlert = {

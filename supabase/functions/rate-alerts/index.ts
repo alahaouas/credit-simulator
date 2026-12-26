@@ -160,7 +160,10 @@ const handler = createRateAlertsHandler({
     return { data: (data as ActiveRateAlert[] | null) ?? null, error }
   },
   async getUserEmail(userId: string) {
-    const { data: { user } } = await supabase.auth.admin.getUserById(userId)
+    const { data: { user }, error } = await supabase.auth.admin.getUserById(userId)
+    // Thrown, not returned as null: the handler logs it and does not cache the user
+    // as having no email.
+    if (error) throw error
     return user?.email ?? null
   },
   async markNotified(alertId: string, notifiedAtIso: string) {

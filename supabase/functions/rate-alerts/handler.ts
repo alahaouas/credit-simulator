@@ -31,6 +31,7 @@ export interface RateAlertsDeps {
     currentMicros: number,
   ) => Promise<boolean>
   listActiveAlerts: () => Promise<{ data: ActiveRateAlert[] | null; error: { message: string } | null }>
+  /** Resolves to null when the user has no email; rejects when the lookup fails. */
   getUserEmail: (userId: string) => Promise<string | null>
   markNotified: (alertId: string, notifiedAtIso: string) => Promise<{ message: string } | null>
   now?: () => number
