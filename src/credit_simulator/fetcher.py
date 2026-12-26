@@ -27,14 +27,6 @@ _ECB_URL = (
     "?lastNObservations=1&format=jsondata"
 )
 
-# Bank of England — effective mortgage rate (BoE IRS series IUMTLMV)
-_BOE_URL = (
-    "https://www.bankofengland.co.uk/boeapps/database/fromshowcolumns.asp"
-    "?Travel=NIxRSxSUx&FromSeries=1&ToSeries=50&DAT=RNG"
-    "&FD=1&FM=Jan&FY=2024&TD=31&TM=Dec&TY=2025"
-    "&VFD=Y&html.x=66&html.y=26&C=IUM&Filter=N"
-)
-
 # FRED — 30-year fixed mortgage rate
 _FRED_SERIES = "MORTGAGE30US"
 _FRED_URL = "https://api.stlouisfed.org/fred/series/observations"
