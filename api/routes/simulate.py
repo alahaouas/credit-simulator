@@ -27,6 +27,33 @@ def _d(v: str | None) -> Decimal | None:
     return Decimal(v) if v is not None else None
 
 
+def _build_user_inputs(
+    req: SimulateRequest, *, optimization_preference: str | None = None
+) -> UserInputs:
+    return UserInputs(
+        property_price=Decimal(req.property_price),
+        monthly_net_income=Decimal(req.monthly_net_income),
+        available_savings=Decimal(req.available_savings),
+        country=req.country,
+        profile_quality=req.profile_quality,  # type: ignore[arg-type]
+        purchase_taxes=_d(req.purchase_taxes),
+        annual_interest_rate=_d(req.annual_interest_rate),
+        insurance_rate=_d(req.insurance_rate),
+        min_down_payment_ratio=_d(req.min_down_payment_ratio),
+        max_loan_duration_months=req.max_loan_duration_months,
+        fixed_loan_duration_months=req.fixed_loan_duration_months,
+        max_debt_ratio=_d(req.max_debt_ratio),
+        max_monthly_payment=_d(req.max_monthly_payment),
+        preferred_down_payment=_d(req.preferred_down_payment),
+        optimization_preference=(
+            optimization_preference
+            if optimization_preference is not None
+            else (req.optimization_preference or "balanced")
+        ),
+        opportunity_cost_rate=_d(req.opportunity_cost_rate),
+    )
+
+
 @router.post("/simulate", summary="Run a credit simulation")
 @limiter.limit("20/minute")
 def run_simulate(
@@ -47,24 +74,7 @@ def run_simulate(
     All monetary and rate values are returned as decimal strings to prevent
     IEEE-754 float precision loss in transit.
     """
-    inputs = UserInputs(
-        property_price=Decimal(req.property_price),
-        monthly_net_income=Decimal(req.monthly_net_income),
-        available_savings=Decimal(req.available_savings),
-        country=req.country,
-        profile_quality=req.profile_quality,  # type: ignore[arg-type]
-        purchase_taxes=_d(req.purchase_taxes),
-        annual_interest_rate=_d(req.annual_interest_rate),
-        insurance_rate=_d(req.insurance_rate),
-        min_down_payment_ratio=_d(req.min_down_payment_ratio),
-        max_loan_duration_months=req.max_loan_duration_months,
-        fixed_loan_duration_months=req.fixed_loan_duration_months,
-        max_debt_ratio=_d(req.max_debt_ratio),
-        max_monthly_payment=_d(req.max_monthly_payment),
-        preferred_down_payment=_d(req.preferred_down_payment),
-        optimization_preference=req.optimization_preference,
-        opportunity_cost_rate=_d(req.opportunity_cost_rate),
-    )
+    inputs = _build_user_inputs(req)
 
     store = SessionProfileStore()
 
@@ -127,24 +137,7 @@ def run_simulate_all(
       result for that preference, or ``null`` if that preference is infeasible
       given the supplied inputs.
     """
-    inputs = UserInputs(
-        property_price=Decimal(req.property_price),
-        monthly_net_income=Decimal(req.monthly_net_income),
-        available_savings=Decimal(req.available_savings),
-        country=req.country,
-        profile_quality=req.profile_quality,  # type: ignore[arg-type]
-        purchase_taxes=_d(req.purchase_taxes),
-        annual_interest_rate=_d(req.annual_interest_rate),
-        insurance_rate=_d(req.insurance_rate),
-        min_down_payment_ratio=_d(req.min_down_payment_ratio),
-        max_loan_duration_months=req.max_loan_duration_months,
-        fixed_loan_duration_months=req.fixed_loan_duration_months,
-        max_debt_ratio=_d(req.max_debt_ratio),
-        max_monthly_payment=_d(req.max_monthly_payment),
-        preferred_down_payment=_d(req.preferred_down_payment),
-        optimization_preference="balanced",
-        opportunity_cost_rate=_d(req.opportunity_cost_rate),
-    )
+    inputs = _build_user_inputs(req, optimization_preference="balanced")
 
     store = SessionProfileStore()
 
@@ -169,7 +162,11 @@ def run_simulate_all(
 
 @router.post("/simulate/heatmap", summary="Build a 2D heatmap grid for the optimizer search space")
 @limiter.limit("10/minute")
-def run_heatmap(request: Request, req: SimulateRequest) -> dict:
+def run_heatmap(
+    request: Request,
+    req: SimulateRequest,
+    user_id: str | None = Depends(optional_user),
+) -> dict:
     """Return a subsampled 2D grid of down_payment × duration → metrics.
 
     Each cell contains ``total_cost`` and ``monthly_installment`` (decimal
@@ -177,24 +174,7 @@ def run_heatmap(request: Request, req: SimulateRequest) -> dict:
 
         {"cells": [{down_payment, duration_months, total_cost, monthly_installment}, ...]}
     """
-    inputs = UserInputs(
-        property_price=Decimal(req.property_price),
-        monthly_net_income=Decimal(req.monthly_net_income),
-        available_savings=Decimal(req.available_savings),
-        country=req.country,
-        profile_quality=req.profile_quality,  # type: ignore[arg-type]
-        purchase_taxes=_d(req.purchase_taxes),
-        annual_interest_rate=_d(req.annual_interest_rate),
-        insurance_rate=_d(req.insurance_rate),
-        min_down_payment_ratio=_d(req.min_down_payment_ratio),
-        max_loan_duration_months=req.max_loan_duration_months,
-        fixed_loan_duration_months=req.fixed_loan_duration_months,
-        max_debt_ratio=_d(req.max_debt_ratio),
-        max_monthly_payment=_d(req.max_monthly_payment),
-        preferred_down_payment=_d(req.preferred_down_payment),
-        optimization_preference=req.optimization_preference or "balanced",
-        opportunity_cost_rate=_d(req.opportunity_cost_rate),
-    )
+    inputs = _build_user_inputs(req)
 
     store = SessionProfileStore()
 

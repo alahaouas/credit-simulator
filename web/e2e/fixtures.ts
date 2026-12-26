@@ -42,16 +42,13 @@ export const MOCK_SIMULATE_RESPONSE = {
   schedule: null,
 }
 
-// GET /api/share/{token} response — wraps a SimulateResponse under .result.
+// GET /api/share/{token} and GET /api/simulations/{id} response — matches
+// api/routes/simulate.py which stores OptimizedResult directly under .result.
 export const MOCK_SHARED_RESPONSE = {
   id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
   created_at: '2026-05-11T10:00:00+00:00',
   name: 'Brussels apartment share',
-  result: {
-    result: MOCK_RESULT,
-    sweet_spot: null,
-    schedule: null,
-  },
+  result: MOCK_RESULT,
 }
 
 // A short amortization schedule (api.AmortizationRow[]) for CSV-export tests.

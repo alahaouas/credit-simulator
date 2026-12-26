@@ -23,8 +23,9 @@ test.describe('share page (public, no auth required)', () => {
     await expect(page.getByText('Brussels apartment share')).toBeVisible()
     // Read-only badge
     await expect(page.getByText(/read-only/i)).toBeVisible()
-    // Monthly installment metric
+    // Monthly installment & properly scaled percentage interest rate (0.0345 -> 3.45%)
     await expect(page.getByText('€1,407.70')).toBeVisible()
+    await expect(page.getByText('3.45%')).toBeVisible()
     // CTA to run own simulation
     await expect(page.getByRole('link', { name: /run your own simulation/i })).toBeVisible()
   })

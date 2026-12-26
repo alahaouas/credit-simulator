@@ -3,14 +3,18 @@ from __future__ import annotations
 
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from ..auth import hash_api_key, require_user
 from ..constants import API_KEY_DISPLAY_PREFIX_LEN, API_KEY_PREFIX
 from ..db import get_db
+from ..limiter import limiter
 
 router = APIRouter()
+
+MAX_API_KEYS_PER_USER = 20
+MAX_KEY_NAME_LENGTH = 100
 
 
 def _generate_key() -> tuple[str, str, str]:
@@ -31,6 +35,8 @@ def list_keys(
     user_id: str = Depends(require_user),
     db=Depends(get_db),
 ) -> list[dict]:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
     resp = (
         db.table("api_keys")
         .select("id,name,key_prefix,created_at,last_used_at")
@@ -42,14 +48,29 @@ def list_keys(
 
 
 @router.post("/keys", status_code=201, summary="Create an API key")
+@limiter.limit("20/minute")
 def create_key(
+    request: Request,
     body: CreateKeyRequest,
     user_id: str = Depends(require_user),
     db=Depends(get_db),
 ) -> dict:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
     name = body.name.strip()
     if not name:
         raise HTTPException(status_code=422, detail="Key name cannot be empty")
+    if len(name) > MAX_KEY_NAME_LENGTH:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Key name must be {MAX_KEY_NAME_LENGTH} characters or fewer",
+        )
+    existing = db.table("api_keys").select("id").eq("user_id", user_id).execute()
+    if len(existing.data or []) >= MAX_API_KEYS_PER_USER:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Maximum of {MAX_API_KEYS_PER_USER} API keys per user reached",
+        )
     full_key, key_hash, key_prefix = _generate_key()
     payload = {
         "user_id": user_id,
@@ -74,6 +95,8 @@ def delete_key(
     user_id: str = Depends(require_user),
     db=Depends(get_db),
 ) -> None:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
     resp = (
         db.table("api_keys")
         .delete()

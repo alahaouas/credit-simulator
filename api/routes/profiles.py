@@ -1,6 +1,9 @@
 """GET /api/profiles, GET /api/profiles/{country}, POST /api/profiles/{country}/refresh (C1, C3)."""
 from __future__ import annotations
 
+import time
+from decimal import Decimal
+
 from fastapi import APIRouter, HTTPException, Request
 
 from credit_simulator.fetcher import FetchError, fetch_rate
@@ -9,6 +12,16 @@ from credit_simulator.profiles import SUPPORTED_COUNTRIES, get_profile
 from ..limiter import limiter
 
 router = APIRouter()
+
+# Per-country TTL cache so repeated unauthenticated POST /refresh calls cannot
+# wipe fetch_rate's global cache or hammer ECB / BoE / FRED upstream APIs.
+_RATE_REFRESH_TTL_SECONDS = 900.0
+_rate_cache: dict[str, tuple[float, Decimal]] = {}
+
+
+def clear_rate_cache() -> None:
+    """Clear the per-country refresh TTL cache (used in tests)."""
+    _rate_cache.clear()
 
 
 def _profile_to_dict(profile) -> dict:
@@ -58,9 +71,16 @@ def refresh_country_rate(request: Request, country: str) -> dict:
     code = country.upper()
     if code not in SUPPORTED_COUNTRIES:
         raise HTTPException(status_code=404, detail=f"Unsupported country '{code}'.")
+
+    now = time.monotonic()
+    cached = _rate_cache.get(code)
+    if cached is not None and (now - cached[0]) < _RATE_REFRESH_TTL_SECONDS:
+        return {"country": code, "annual_rate_average": str(cached[1])}
+
     fetch_rate.cache_clear()
     try:
         rate = fetch_rate(code)
     except FetchError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _rate_cache[code] = (now, rate)
     return {"country": code, "annual_rate_average": str(rate)}

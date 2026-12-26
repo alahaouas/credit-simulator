@@ -7,10 +7,13 @@ Covers:
 """
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from fastapi.testclient import TestClient
 
+from api.db import get_db
 from api.main import app
-from tests.api.conftest import BEARER, SHARE_TOKEN, SIM_ID
+from tests.api.conftest import BEARER, SAMPLE_SIM_WITH_TOKEN, SHARE_TOKEN, SIM_ID, make_db_mock
 
 client = TestClient(app)
 
@@ -105,4 +108,45 @@ class TestGetSharedSimulation:
         data = client.get(f"/api/share/{SHARE_TOKEN}").json()
         for field in ("id", "created_at", "result"):
             assert field in data, f"missing field: {field}"
+
+    def test_expired_token_returns_404(self):
+        expired = {
+            **SAMPLE_SIM_WITH_TOKEN,
+            "share_token_expires_at": (datetime.now(UTC) - timedelta(days=1)).isoformat(),
+        }
+        db = make_db_mock(rows=[expired])
+        app.dependency_overrides[get_db] = lambda: db
+        try:
+            resp = client.get(f"/api/share/{SHARE_TOKEN}")
+            assert resp.status_code == 404
+        finally:
+            app.dependency_overrides.clear()
+
+    def test_future_expiry_token_returns_200(self):
+        valid = {
+            **SAMPLE_SIM_WITH_TOKEN,
+            "share_token_expires_at": (datetime.now(UTC) + timedelta(days=7)).isoformat(),
+        }
+        db = make_db_mock(rows=[valid])
+        app.dependency_overrides[get_db] = lambda: db
+        try:
+            resp = client.get(f"/api/share/{SHARE_TOKEN}")
+            assert resp.status_code == 200
+            assert "share_token_expires_at" not in resp.json()
+        finally:
+            app.dependency_overrides.clear()
+
+    def test_generate_rotates_expired_token(self):
+        expired = {
+            **SAMPLE_SIM_WITH_TOKEN,
+            "share_token_expires_at": (datetime.now(UTC) - timedelta(hours=1)).isoformat(),
+        }
+        db = make_db_mock(rows=[expired])
+        app.dependency_overrides[get_db] = lambda: db
+        try:
+            resp = client.post(f"/api/simulations/{SIM_ID}/share", headers={"Authorization": BEARER})
+            assert resp.status_code == 200
+            assert resp.json()["share_token"] != SHARE_TOKEN
+        finally:
+            app.dependency_overrides.clear()
 
