@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import require_user
-from ..db import get_db
+from ..db import require_db
 from ..models import (
     SimulationDetailResponse,
     SimulationListResponse,
@@ -74,10 +74,8 @@ def _try_stats_rpc(db, user_id: str) -> dict | None:
 @router.get("/simulations/stats", response_model=SimulationStatsResponse, summary="Aggregate stats for the authenticated user's simulations")
 def simulation_stats(
     user_id: str = Depends(require_user),
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> dict:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     rpc_result = _try_stats_rpc(db, user_id)
     if rpc_result is not None:
         return rpc_result
@@ -123,13 +121,11 @@ def simulation_stats(
 @router.get("/simulations", response_model=SimulationListResponse, summary="List saved simulations")
 def list_simulations(
     user_id: str = Depends(require_user),
-    db=Depends(get_db),
+    db=Depends(require_db),
     search: str | None = Query(None, max_length=100),
     cursor: str | None = Query(None),
     limit: int = Query(20, ge=1, le=100),
 ) -> dict:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     if cursor is not None:
         # Unencoded `+` in URL query strings decodes to a space before the TZ offset.
         normalized_cursor = re.sub(r" (\d{2}:\d{2})$", r"+\1", cursor.strip())
@@ -167,10 +163,8 @@ def list_simulations(
 def get_simulation(
     sim_id: str,
     user_id: str = Depends(require_user),
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> dict:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     resp = (
         db.table("simulations")
         .select("*")
@@ -188,10 +182,8 @@ def update_simulation_meta(
     sim_id: str,
     meta: SimulationMetaUpdate,
     user_id: str = Depends(require_user),
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> dict:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     patch: dict = {}
     if "name" in meta.model_fields_set:
         patch["name"] = meta.name
@@ -216,10 +208,8 @@ def update_simulation_meta(
 def delete_simulation(
     sim_id: str,
     user_id: str = Depends(require_user),
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> None:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     resp = (
         db.table("simulations")
         .delete()

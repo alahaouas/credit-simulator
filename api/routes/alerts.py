@@ -8,7 +8,7 @@ from pydantic import BaseModel, field_validator
 
 from ..auth import require_user
 from ..constants import SUPPORTED_COUNTRIES
-from ..db import get_db
+from ..db import require_db
 from ..limiter import limiter
 from ..models import AlertListResponse, AlertResponse
 
@@ -47,9 +47,7 @@ class RateAlertCreate(BaseModel):
 
 
 @router.get("/alerts", response_model=AlertListResponse, summary="List the user's rate alerts")
-def list_alerts(user_id: str = Depends(require_user), db=Depends(get_db)) -> dict:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
+def list_alerts(user_id: str = Depends(require_user), db=Depends(require_db)) -> dict:
     res = (
         db.table("rate_alerts")
         .select("id, country, target_rate, active, created_at, last_notified_at")
@@ -66,10 +64,8 @@ def create_alert(
     request: Request,
     body: RateAlertCreate,
     user_id: str = Depends(require_user),
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> dict:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     existing = db.table("rate_alerts").select("id").eq("user_id", user_id).execute()
     if len(existing.data or []) >= MAX_ALERTS_PER_USER:
         raise HTTPException(
@@ -93,10 +89,8 @@ def create_alert(
 def delete_alert(
     alert_id: str,
     user_id: str = Depends(require_user),
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> None:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     res = (
         db.table("rate_alerts")
         .delete()

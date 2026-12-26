@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..auth import require_user
-from ..db import get_db
+from ..db import require_db
 from ..limiter import limiter
 from ..models import SharedSimulationResponse, ShareTokenResponse
 
@@ -25,10 +25,8 @@ SHARE_TOKEN_TTL = timedelta(days=30)
 def generate_share_token(
     sim_id: str,
     user_id: str = Depends(require_user),
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> dict:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     check = (
         db.table("simulations")
         .select("id,share_token,share_token_expires_at")
@@ -68,10 +66,8 @@ def _parse_iso(value: str) -> datetime:
 def revoke_share_token(
     sim_id: str,
     user_id: str = Depends(require_user),
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> None:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     resp = (
         db.table("simulations")
         .update({"share_token": None, "share_token_expires_at": None})
@@ -88,10 +84,8 @@ def revoke_share_token(
 def get_shared_simulation(
     request: Request,
     token: str,
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> dict:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     resp = (
         db.table("simulations")
         .select("id,created_at,name,result,share_token_expires_at")

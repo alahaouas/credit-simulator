@@ -302,11 +302,7 @@ class ApiKeySummaryResponse(BaseModel):
     last_used_at: str | None = None
 
 
-class CreatedApiKeyResponse(BaseModel):
-    id: str
-    name: str
-    key_prefix: str
-    created_at: str
+class CreatedApiKeyResponse(ApiKeySummaryResponse):
     key: str
 
 
