@@ -88,6 +88,8 @@ export default function SimulatorForm() {
     opportunity_cost_rate_pct: '',
   })
   const [showAdvanced, setShowAdvanced] = useState(false)
+  // Fields the user changed: saved preferences that load later must not undo them.
+  const touched = useRef(new Set<string>())
 
   // C4 — custom profile overrides
   const [overrides, setOverrides] = useState<ProfileOverrides>(EMPTY_OVERRIDES)
@@ -145,11 +147,10 @@ export default function SimulatorForm() {
       if (cancelled || !prefs) return
       setForm(f => ({
         ...f,
-        country: f.country || prefs.default_country || '',
-        optimization_preference:
-          f.optimization_preference === DEFAULT_OPTIMIZATION_PREFERENCE && prefs.default_optimization_preference
-            ? prefs.default_optimization_preference
-            : f.optimization_preference,
+        country: touched.current.has('country') ? f.country : prefs.default_country || f.country,
+        optimization_preference: touched.current.has('optimization_preference')
+          ? f.optimization_preference
+          : prefs.default_optimization_preference || f.optimization_preference,
       }))
     })
     return () => { cancelled = true }
@@ -185,6 +186,7 @@ export default function SimulatorForm() {
   }, [form.country, form.profile_quality])
 
   function set(field: string, value: string | boolean) {
+    touched.current.add(field)
     setForm(f => ({ ...f, [field]: value }))
   }
 
@@ -514,6 +516,8 @@ export default function SimulatorForm() {
       <details
         open={showAdvanced}
         onToggle={e => setShowAdvanced((e.currentTarget as HTMLDetailsElement).open)}
+        // An invalid field in a closed section blocks the submit with no visible reason.
+        onInvalidCapture={() => setShowAdvanced(true)}
         className="border dark:border-gray-700 rounded-lg px-4 py-3"
       >
         <summary className="text-sm font-medium cursor-pointer text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 rounded">
@@ -535,7 +539,7 @@ export default function SimulatorForm() {
             <label htmlFor="fixed_loan_duration_months" className="text-xs font-medium text-gray-600 dark:text-gray-400">{t('form.fixed_duration')}</label>
             <input
               id="fixed_loan_duration_months"
-              type="number" min="12" max="600" step="12"
+              type="number" min="12" max="600" step="1"
               value={form.fixed_loan_duration_months}
               onChange={e => set('fixed_loan_duration_months', e.target.value)}
               className={`${inputClass} text-sm`}

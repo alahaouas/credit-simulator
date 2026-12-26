@@ -2,7 +2,8 @@
 
 import { useState, useId } from 'react'
 import { OptimizedResult } from '@/lib/api'
-import { computePurchaseTax, fmtCurrency } from '@/lib/calculators'
+import { computePurchaseTax } from '@/lib/calculators'
+import { useFmtCurrency } from '@/lib/currencyDisplay'
 import { useI18n } from '@/lib/i18n'
 import { PanelStat } from '@/components/PanelStat'
 
@@ -75,6 +76,7 @@ function fmtPct(rate: number) {
 
 export default function PurchaseTaxPanel({ result, currency }: Props) {
   const { t, locale } = useI18n()
+  const fmtCurrency = useFmtCurrency()
   const [showTable, setShowTable] = useState(false)
   const contentId = useId()
 

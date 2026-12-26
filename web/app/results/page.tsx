@@ -6,6 +6,7 @@ import { SimulateRequest, SimulateResponse, SimulateAllResponse, simulateAll, Ap
 import { fmtCurrency } from '@/lib/calculators'
 import { DEFAULT_CURRENCY_DISPLAY, DEFAULT_CURRENCY_SYMBOL, SESSION_INPUTS_KEY, SESSION_RESULT_KEY, SESSION_ALL_PREFS_KEY, type CurrencyDisplay } from '@/lib/constants'
 import { OPTIMIZATION_PREFERENCES } from '@/lib/constants'
+import { CurrencyDisplayProvider } from '@/lib/currencyDisplay'
 import { loadOptionalUserPreferences } from '@/lib/userPreferences'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
 import dynamic from 'next/dynamic'
@@ -99,6 +100,20 @@ export default function ResultsPage() {
     return () => { cancelled = true }
   }, [])
 
+  // Browsers print without backgrounds, so dark mode would put light text on white paper.
+  useEffect(() => {
+    const root = document.documentElement
+    let wasDark = false
+    const toLight = () => { wasDark = root.classList.contains('dark'); root.classList.remove('dark') }
+    const restore = () => { if (wasDark) root.classList.add('dark') }
+    window.addEventListener('beforeprint', toLight)
+    window.addEventListener('afterprint', restore)
+    return () => {
+      window.removeEventListener('beforeprint', toLight)
+      window.removeEventListener('afterprint', restore)
+    }
+  }, [])
+
   async function handleCompareAll() {
     if (!inputs) return
     setAllPrefsLoading(true)
@@ -137,6 +152,7 @@ export default function ResultsPage() {
   const prefLabel = prefKey ? t(prefKey) : result.optimization_preference.replace(/_/g, ' ')
 
   return (
+    <CurrencyDisplayProvider value={currencyDisplay}>
     <main className="min-h-screen p-8 max-w-4xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
         <h1 className="text-3xl font-bold tracking-tight">{t('results.title')}</h1>
@@ -388,5 +404,6 @@ export default function ResultsPage() {
         </section>
       )}
     </main>
+    </CurrencyDisplayProvider>
   )
 }

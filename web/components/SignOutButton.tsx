@@ -15,27 +15,36 @@ export function SignOutButton({ onSignedOut, className }: Props) {
   const router = useRouter()
   const { t } = useI18n()
   const [signingOut, setSigningOut] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   async function handleSignOut() {
     setSigningOut(true)
+    setFailed(false)
     try {
       if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
         const supabase = createClient()
-        await supabase.auth.signOut()
+        // 'local' removes the session from this device before calling the server, so it
+        // works offline. The default scope can fail and leave the user signed in.
+        await supabase.auth.signOut({ scope: 'local' })
       }
       clearCachedPreferences()
+      // Simulations kept for /results and /simulate include the user's income and savings.
+      sessionStorage.clear()
       if (onSignedOut) {
         onSignedOut()
       } else {
         router.push('/')
         router.refresh()
       }
+    } catch {
+      setFailed(true)
     } finally {
       setSigningOut(false)
     }
   }
 
   return (
+    <>
     <button
       type="button"
       onClick={handleSignOut}
@@ -47,5 +56,7 @@ export function SignOutButton({ onSignedOut, className }: Props) {
     >
       {t('nav.signout')}
     </button>
+    {failed && <span role="alert" className="text-sm text-red-500">{t('error.generic')}</span>}
+    </>
   )
 }

@@ -10,7 +10,7 @@ import {
   ApiError,
 } from '@/lib/api'
 import { SESSION_HEATMAP_KEY } from '@/lib/constants'
-import { fmtCurrency } from '@/lib/calculators'
+import { useFmtCurrency } from '@/lib/currencyDisplay'
 import { useI18n } from '@/lib/i18n'
 
 interface Props {
@@ -26,10 +26,6 @@ function cellColor(value: number, min: number, max: number): string {
   const normalized = (value - min) / (max - min)
   const hue = Math.round(120 - normalized * 120) // green → yellow → red
   return `hsl(${hue}, 65%, 42%)`
-}
-
-function fmt(val: string, currency: string) {
-  return fmtCurrency(val, currency, { decimals: 0 })
 }
 
 function buildGrid(cells: HeatmapCell[]) {
@@ -54,6 +50,8 @@ function loadCached(): HeatmapResponse | null {
 
 export default function SweetSpotHeatmap({ result, inputs, currency }: Props) {
   const { t } = useI18n()
+  const fmtCurrency = useFmtCurrency()
+  const fmt = (val: string, cur: string) => fmtCurrency(val, cur, { decimals: 0 })
   const [data, setData] = useState<HeatmapResponse | null>(loadCached)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)

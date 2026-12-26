@@ -585,6 +585,38 @@ test('saved preferences hydrate /simulate and control currency code display on /
   await page.waitForURL(/\/results$/)
 
   await expect(page.getByText('EUR 1,407.70')).toBeVisible()
+  // Every panel follows the preference, not only the cards at the top.
+  await expect(page.getByLabel(/down payment \(EUR\)/i)).toBeVisible()
+  await expect(page.locator('main')).not.toContainText('€')
+})
+
+test('a saved preference does not undo a choice made while it was loading', async ({ page }) => {
+  await injectSession(page)
+  await mockSupabaseAuth(page)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route(/\/api\/preferences$/, async (route) => {
+    await held
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        default_country: 'FR',
+        default_optimization_preference: 'minimize_total_cost',
+        currency_display: 'symbol',
+      }),
+    })
+  })
+  await page.route(/\/api\/profiles\//, (route) => route.fulfill({ status: 404, body: '{}' }))
+
+  await page.goto('/simulate')
+  await page.locator('#country').selectOption('DE')
+  const loaded = page.waitForResponse(/\/api\/preferences$/)
+  release()
+  await loaded
+  // The untouched field follows the preference; the chosen country stays.
+  await expect(page.locator('#optimization_preference')).toHaveValue('minimize_total_cost')
+  await expect(page.locator('#country')).toHaveValue('DE')
 })
 
 test('advanced constraints in SimulatorForm are sent in simulate request', async ({ page }) => {
