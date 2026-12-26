@@ -338,3 +338,46 @@ class ProfilesListResponse(BaseModel):
 class RefreshRateResponse(BaseModel):
     country: str
     annual_rate_average: str
+
+
+class SimulationSummaryResponse(BaseModel):
+    """One row of GET /api/simulations.
+
+    ``inputs`` and ``result`` are returned as stored: older rows may not match the
+    current request and result schemas, and must stay readable.
+    """
+
+    id: str
+    created_at: str
+    inputs: dict
+    result: dict
+    name: str | None = None
+    tags: list[str] | None = None
+
+
+class SimulationListResponse(BaseModel):
+    items: list[SimulationSummaryResponse]
+    next_cursor: str | None = None
+
+
+class SimulationDetailResponse(SimulationSummaryResponse):
+    """A full simulation row, returned only to its owner."""
+
+    user_id: str
+    schedule: list[dict] | None = None
+    share_token: str | None = None
+    share_token_expires_at: str | None = None
+
+
+class SimulationStatsResponse(BaseModel):
+    total_count: int
+    avg_monthly_installment: str | None = None
+    avg_loan_duration_months: int | None = None
+    total_principal: str | None = None
+    avg_down_payment: str | None = None
+
+
+class UserPreferencesResponse(BaseModel):
+    default_country: str
+    default_optimization_preference: str
+    currency_display: str

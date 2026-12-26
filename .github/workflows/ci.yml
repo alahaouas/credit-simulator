@@ -137,6 +137,9 @@ jobs:
       - name: Unit tests (client calculators)
         run: npm run test:unit
 
+      - name: Unit tests (rate-alerts Edge Function)
+        run: node --test ../supabase/functions/rate-alerts/*.test.ts
+
       - name: Build (Next.js)
         run: npm run build
 
