@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { getSharedSimulation, ApiError, OptimizedResult } from '@/lib/api'
+import { fmtCurrency } from '@/lib/calculators'
 import { useI18n } from '@/lib/i18n'
 import { DarkModeToggle } from '@/components/DarkModeToggle'
 import { LocaleToggle } from '@/components/LocaleToggle'
@@ -17,7 +18,7 @@ const PREFERENCE_LABEL: Record<string, string> = {
 }
 
 function fmt(val: string, currency = '') {
-  return `${currency}${parseFloat(val).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  return fmtCurrency(val, currency)
 }
 
 function formatDate(iso: string) {

@@ -29,9 +29,9 @@ const TAX_BREAKDOWN: Record<string, TaxComponent[]> = {
   ],
   FR: [
     { nameEn: 'Transfer tax (droits de mutation)', nameFr: 'Droits de mutation', rate: 0.058 },
-    { nameEn: 'Land registration', nameFr: 'Taxe de publicité foncière', rate: 0.010 },
+    { nameEn: 'Land registration', nameFr: 'Taxe de publicité foncière', rate: 0.005 },
     { nameEn: 'Notary fees', nameFr: 'Honoraires du notaire', rate: 0.008 },
-    { nameEn: 'Admin & disbursements', nameFr: 'Frais et débours', rate: 0.009 },
+    { nameEn: 'Admin & disbursements', nameFr: 'Frais et débours', rate: 0.004 },
   ],
   DE: [
     { nameEn: 'Real estate transfer tax (Grunderwerbsteuer)', nameFr: 'Taxe de transfert immobilier', rate: 0.035 },
@@ -80,11 +80,16 @@ export default function PurchaseTaxPanel({ result, currency }: Props) {
 
   const country = result.country?.toUpperCase() ?? ''
   const propertyPrice = parseFloat(result.property_price)
+  const actualTaxes = parseFloat(result.purchase_taxes)
   const components = TAX_BREAKDOWN[country]
 
   if (!components || isNaN(propertyPrice)) return null
 
-  const { rows, totalRate, totalAmount } = computePurchaseTax(propertyPrice, components)
+  const { rows, totalRate, totalAmount } = computePurchaseTax(
+    propertyPrice,
+    components,
+    Number.isFinite(actualTaxes) ? actualTaxes : undefined,
+  )
 
   return (
     <section className="mb-8 border dark:border-gray-700 rounded-xl p-5">

@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
 import { getSimulation, ApiError, OptimizedResult, LoanPlan } from '@/lib/api'
+import { fmtCurrency } from '@/lib/calculators'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
 import { DarkModeToggle } from '@/components/DarkModeToggle'
 import { LocaleToggle } from '@/components/LocaleToggle'
@@ -23,10 +24,6 @@ type MetricDef = {
   getValue: (s: FullSim) => number
   format: (n: number, currency: string) => string
   lowerIsBetter: boolean
-}
-
-function fmtCurrency(n: number, currency: string) {
-  return `${currency}${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 function fmtPct(n: number) {

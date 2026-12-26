@@ -45,13 +45,13 @@ Tracked follow-up items from the deep-dive global review across `src/credit_simu
 
 ### Bugs & Code Improvements
 
-- [ ] **(P0) Fix Sweet-Spot table `NaN` on `/results` and type `SimulateResponse.sweet_spot`** — [`web/app/results/page.tsx`](web/app/results/page.tsx), [`web/lib/api.ts`](web/lib/api.ts), [`api/models.py`](api/models.py)
+- [x] **(P0) Fix Sweet-Spot table `NaN` on `/results` and type `SimulateResponse.sweet_spot`** — [`web/app/results/page.tsx`](web/app/results/page.tsx), [`web/lib/api.ts`](web/lib/api.ts), [`api/models.py`](api/models.py)
   - Add typed `SweetSpotMilestoneResponse`, `TierEconomicsResponse`, and `SweetSpotAnalysisResponse` to `api/models.py`; align `SweetSpotMilestone`/`SweetSpotAnalysis` in `web/lib/api.ts`; read `m.plan.monthly_installment`, `m.plan.total_cost_of_credit`, `m.effective_rate`, and computed savings vs. previous milestone on `/results`.
-- [ ] **(P1) Fix `SimulatorForm` live-rate override and `best` profile prefill** — [`web/components/SimulatorForm.tsx`](web/components/SimulatorForm.tsx)
+- [x] **(P1) Fix `SimulatorForm` live-rate override and `best` profile prefill** — [`web/components/SimulatorForm.tsx`](web/components/SimulatorForm.tsx)
   - Send the refreshed live rate in `POST /api/simulate` even when "Customize profile" stays collapsed, and prefill overrides using `annual_rate_best`/`insurance_rate_best` when `profile_quality === 'best'`.
-- [ ] **(P1) Fix France `PurchaseTaxPanel` breakdown (8.50% → 7.50%) and respect `purchase_taxes` overrides** — [`web/components/PurchaseTaxPanel.tsx`](web/components/PurchaseTaxPanel.tsx), [`web/lib/calculators.ts`](web/lib/calculators.ts)
+- [x] **(P1) Fix France `PurchaseTaxPanel` breakdown (8.50% → 7.50%) and respect `purchase_taxes` overrides** — [`web/components/PurchaseTaxPanel.tsx`](web/components/PurchaseTaxPanel.tsx), [`web/lib/calculators.ts`](web/lib/calculators.ts)
   - Align FR indicative components with `src/credit_simulator/profiles.py` (`0.075`) and reconcile the displayed total with `result.purchase_taxes` when overridden.
-- [ ] **(P1) Normalize ISO currency codes (`EUR`/`GBP`/`USD`) in shared currency formatter** — [`web/lib/calculators.ts`](web/lib/calculators.ts), [`web/app/results/page.tsx`](web/app/results/page.tsx), [`web/app/share/[token]/page.tsx`](web/app/share/%5Btoken%5D/page.tsx), [`web/app/compare/page.tsx`](web/app/compare/page.tsx), [`web/components/SweetSpotHeatmap.tsx`](web/components/SweetSpotHeatmap.tsx), [`web/components/WhatIfPanel.tsx`](web/components/WhatIfPanel.tsx)
+- [x] **(P1) Normalize ISO currency codes (`EUR`/`GBP`/`USD`) in shared currency formatter** — [`web/lib/calculators.ts`](web/lib/calculators.ts), [`web/app/results/page.tsx`](web/app/results/page.tsx), [`web/app/share/[token]/page.tsx`](web/app/share/%5Btoken%5D/page.tsx), [`web/app/compare/page.tsx`](web/app/compare/page.tsx), [`web/components/SweetSpotHeatmap.tsx`](web/components/SweetSpotHeatmap.tsx), [`web/components/WhatIfPanel.tsx`](web/components/WhatIfPanel.tsx)
   - Map `EUR`/`GBP`/`USD` to `€`/`£`/`$` (or spaced `EUR 1,407.70` when code mode is chosen) instead of rendering `EUR1,407.70`.
 - [ ] **(P1) Fix `/rates` live-source labeling and numeric column sorting** — [`web/app/rates/page.tsx`](web/app/rates/page.tsx)
   - Do not mislabel live-scraped countries without a static `last_updated_date` as `"No live source"`, disable Refresh on unsupported countries, and sort rate columns numerically instead of lexicographically.

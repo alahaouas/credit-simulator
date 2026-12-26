@@ -6,12 +6,28 @@ import {
   computePurchaseTax,
   computeRepayment,
   fmtCurrency,
+  resolveCurrencyLabel,
 } from './calculators.ts'
 
 describe('fmtCurrency', () => {
   it('formats monetary values with currency prefix and two decimals', () => {
     assert.equal(fmtCurrency(1407.7, '€'), '€1,407.70')
     assert.equal(fmtCurrency(0, '$'), '$0.00')
+    assert.equal(fmtCurrency('1407.70', 'EUR'), '€1,407.70')
+    assert.equal(fmtCurrency(1407.7, 'GBP'), '£1,407.70')
+    assert.equal(fmtCurrency(1407.7, 'USD'), '$1,407.70')
+    assert.equal(fmtCurrency(1407.7, 'CHF'), 'CHF 1,407.70')
+    assert.equal(fmtCurrency(1407.7, 'EUR', { display: 'code' }), 'EUR 1,407.70')
+    assert.equal(fmtCurrency(1407.7, '€', { display: 'code' }), 'EUR 1,407.70')
+    assert.equal(fmtCurrency(1407.7, 'EUR', { decimals: 0 }), '€1,408')
+  })
+
+  it('resolves currency labels in symbol and code modes', () => {
+    assert.equal(resolveCurrencyLabel('EUR'), '€')
+    assert.equal(resolveCurrencyLabel('GBP'), '£')
+    assert.equal(resolveCurrencyLabel('USD', 'code'), 'USD')
+    assert.equal(resolveCurrencyLabel('', 'symbol'), '€')
+    assert.equal(resolveCurrencyLabel('', 'code'), 'EUR')
   })
 })
 
@@ -125,5 +141,27 @@ describe('computePurchaseTax', () => {
 
   it('returns zero totals without components', () => {
     assert.deepEqual(computePurchaseTax(300_000, []), { rows: [], totalRate: 0, totalAmount: 0 })
+  })
+
+  it('scales component breakdown when actualTotalAmount overrides the profile rate', () => {
+    const res = computePurchaseTax(
+      300_000,
+      [
+        { name: 'Transfer tax', rate: 0.06 },
+        { name: 'Notary fees', rate: 0.015 },
+      ],
+      15_000,
+    )
+    assert.equal(res.totalAmount, 15_000)
+    assert.ok(Math.abs(res.totalRate - 0.05) < 1e-9)
+    assert.ok(Math.abs(res.rows[0].amount - 12_000) < 1e-6)
+    assert.ok(Math.abs(res.rows[1].amount - 3_000) < 1e-6)
+  })
+
+  it('handles zero actualTotalAmount override cleanly', () => {
+    const res = computePurchaseTax(300_000, [{ name: 'Transfer tax', rate: 0.075 }], 0)
+    assert.equal(res.totalAmount, 0)
+    assert.equal(res.totalRate, 0)
+    assert.equal(res.rows[0].amount, 0)
   })
 })

@@ -10,6 +10,7 @@ import {
   ApiError,
 } from '@/lib/api'
 import { SESSION_HEATMAP_KEY } from '@/lib/constants'
+import { fmtCurrency } from '@/lib/calculators'
 import { useI18n } from '@/lib/i18n'
 
 interface Props {
@@ -28,7 +29,7 @@ function cellColor(value: number, min: number, max: number): string {
 }
 
 function fmt(val: string, currency: string) {
-  return `${currency}${parseFloat(val).toLocaleString('en-US', { maximumFractionDigits: 0 })}`
+  return fmtCurrency(val, currency, { decimals: 0 })
 }
 
 function buildGrid(cells: HeatmapCell[]) {
