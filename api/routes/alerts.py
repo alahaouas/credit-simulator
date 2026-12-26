@@ -10,6 +10,7 @@ from ..auth import require_user
 from ..constants import SUPPORTED_COUNTRIES
 from ..db import get_db
 from ..limiter import limiter
+from ..models import AlertListResponse, AlertResponse
 
 router = APIRouter()
 
@@ -45,7 +46,7 @@ class RateAlertCreate(BaseModel):
         return format(d, "f")
 
 
-@router.get("/alerts", summary="List the user's rate alerts")
+@router.get("/alerts", response_model=AlertListResponse, summary="List the user's rate alerts")
 def list_alerts(user_id: str = Depends(require_user), db=Depends(get_db)) -> dict:
     if db is None:
         raise HTTPException(status_code=503, detail="Database unavailable")
@@ -59,7 +60,7 @@ def list_alerts(user_id: str = Depends(require_user), db=Depends(get_db)) -> dic
     return {"alerts": res.data or []}
 
 
-@router.post("/alerts", status_code=201, summary="Create a rate alert")
+@router.post("/alerts", status_code=201, response_model=AlertResponse, summary="Create a rate alert")
 @limiter.limit("20/minute")
 def create_alert(
     request: Request,
