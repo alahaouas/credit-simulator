@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { MOCK_SIMULATE_RESPONSE as MOCK_RESPONSE } from './fixtures'
+import { injectSession, mockSupabaseAuth, MOCK_SIMULATE_RESPONSE as MOCK_RESPONSE } from './fixtures'
 
 // Pin the UI locale and mark the onboarding tour as done so it doesn't
 // auto-start and interfere with form interactions.
@@ -135,6 +135,39 @@ test('what-if reset restores original values and hides delta table', async ({ pa
 
   await expect(page.locator('#whatif-rate')).toHaveValue('3.45')
   await expect(page.getByText('Original')).not.toBeVisible()
+})
+
+// ---------------------------------------------------------------------------
+// History: the API saves a simulation only when the request carries a token
+// ---------------------------------------------------------------------------
+
+test.describe('simulation request authentication', () => {
+  function recordAuthHeaders(page: Page) {
+    const headers: (string | undefined)[] = []
+    page.on('request', (req) => {
+      if (/\/api\/simulate$/.test(req.url())) headers.push(req.headers()['authorization'])
+    })
+    return headers
+  }
+
+  test('signed in: the form sends the token, what-if tweaks do not', async ({ page }) => {
+    await injectSession(page)
+    await mockSupabaseAuth(page)
+    const headers = recordAuthHeaders(page)
+
+    await goToResults(page)
+    expect(headers).toEqual(['Bearer fake-access-token'])
+
+    await page.locator('#whatif-rate').fill('3.00')
+    await expect(page.getByText('Original')).toBeVisible({ timeout: 3000 })
+    expect(headers).toEqual(['Bearer fake-access-token', undefined])
+  })
+
+  test('signed out: the form sends no token', async ({ page }) => {
+    const headers = recordAuthHeaders(page)
+    await goToResults(page)
+    expect(headers).toEqual([undefined])
+  })
 })
 
 // ---------------------------------------------------------------------------
