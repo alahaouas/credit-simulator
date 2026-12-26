@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import {
+  computeBreakEven,
+  computeProjection,
+  computeRepayment,
+  fmtCurrency,
+} from './calculators.ts'
+
+describe('fmtCurrency', () => {
+  it('formats monetary values with currency prefix and two decimals', () => {
+    assert.equal(fmtCurrency(1407.7, '€'), '€1,407.70')
+    assert.equal(fmtCurrency(0, '$'), '$0.00')
+  })
+})
+
+describe('computeRepayment', () => {
+  const principal = 200_000
+  const annualRate = 0.036
+  const insuranceRate = 0.003
+  const duration = 240
+  const monthlyRate = annualRate / 12
+  const emi = (principal * monthlyRate) / (1 - Math.pow(1 + monthlyRate, -duration))
+
+  it('reduces total duration and saves interest for a mid-loan lump sum', () => {
+    const res = computeRepayment(principal, annualRate, insuranceRate, duration, emi, 24, 20_000)
+    assert.ok(res)
+    assert.ok(res.monthsSaved > 0)
+    assert.ok(res.interestSaved > 0)
+    assert.equal(res.newTotalMonths + res.monthsSaved, duration)
+    assert.ok(res.newTotalInterest < res.originalTotalInterest)
+    assert.equal(res.revisedSchedule.length, res.newTotalMonths)
+  })
+
+  it('pays off immediately when lump sum exceeds remaining balance', () => {
+    const res = computeRepayment(principal, annualRate, insuranceRate, duration, emi, 12, 500_000)
+    assert.ok(res)
+    assert.equal(res.newTotalMonths, 12)
+    assert.equal(res.monthsSaved, duration - 12)
+    assert.ok(res.interestSaved > 0)
+    assert.equal(res.revisedSchedule.length, 12)
+  })
+
+  it('returns null when EMI does not cover first-month interest (degenerate)', () => {
+    const res = computeRepayment(principal, annualRate, insuranceRate, duration, 100, 12, 10_000)
+    assert.equal(res, null)
+  })
+
+  it('returns null for out-of-range inputs', () => {
+    assert.equal(computeRepayment(principal, annualRate, insuranceRate, duration, emi, 0, 10_000), null)
+    assert.equal(computeRepayment(principal, annualRate, insuranceRate, duration, emi, duration, 10_000), null)
+    assert.equal(computeRepayment(principal, annualRate, insuranceRate, duration, emi, 12, 0), null)
+  })
+})
+
+describe('computeBreakEven', () => {
+  const principal = 250_000
+  const origRate = 0.045
+  const duration = 240
+  const r = origRate / 12
+  const origEmi = (principal * r) / (1 - Math.pow(1 + r, -duration))
+
+  it('computes monthly savings, break-even month, and positive interest savings', () => {
+    const res = computeBreakEven(principal, origRate, 0.035, duration, origEmi, 3_000)
+    assert.ok(res)
+    assert.ok(res.monthlySavings > 0)
+    assert.ok(res.interestSaved > 0)
+    assert.equal(res.breakEvenMonth, Math.ceil(3_000 / res.monthlySavings))
+    assert.equal(res.tableRows.length, duration)
+    const marked = res.tableRows.filter((row) => row.isBreakEven)
+    assert.equal(marked.length, 1)
+    assert.equal(marked[0].month, res.breakEvenMonth)
+  })
+
+  it('returns null breakEvenMonth when closing costs exceed lifetime savings', () => {
+    const res = computeBreakEven(principal, origRate, 0.044, duration, origEmi, 500_000)
+    assert.ok(res)
+    assert.equal(res.breakEvenMonth, null)
+  })
+
+  it('supports refinancing to 0% interest rate', () => {
+    const res = computeBreakEven(120_000, 0.03, 0, 120, 1158.73, 1_000)
+    assert.ok(res)
+    assert.equal(res.newEmi, 1_000)
+    assert.equal(res.newTotalInterest, 0)
+  })
+
+  it('returns null when new rate is not strictly lower than original rate', () => {
+    assert.equal(computeBreakEven(principal, origRate, origRate, duration, origEmi, 0), null)
+    assert.equal(computeBreakEven(principal, origRate, 0.05, duration, origEmi, 0), null)
+  })
+})
+
+describe('computeProjection', () => {
+  it('compounds annually for whole-year durations', () => {
+    const res = computeProjection(50_000, 0.05, 120)
+    assert.equal(res.rows.length, 10)
+    assert.equal(res.rows[0].label, '1')
+    assert.ok(Math.abs(res.futureValue - 50_000 * Math.pow(1.05, 10)) < 1e-6)
+    assert.ok(Math.abs(res.investmentGain - (res.futureValue - 50_000)) < 1e-6)
+  })
+
+  it('appends a final partial-year row when duration is not a multiple of 12', () => {
+    const res = computeProjection(10_000, 0.06, 30)
+    assert.equal(res.rows.length, 3) // years 1, 2, plus "30 mo"
+    assert.equal(res.rows[2].label, '30 mo')
+    assert.equal(res.rows[2].value, res.futureValue)
+  })
+})

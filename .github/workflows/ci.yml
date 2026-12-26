@@ -134,6 +134,9 @@ jobs:
       - name: Type check (TypeScript 7 native)
         run: npm run typecheck
 
+      - name: Unit tests (client calculators)
+        run: npm run test:unit
+
       - name: Build (Next.js)
         run: npm run build
 

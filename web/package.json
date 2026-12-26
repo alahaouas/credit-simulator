@@ -10,6 +10,7 @@
     "check:routes": "node scripts/check-route-metadata.mjs",
     "typecheck": "node node_modules/typescript-native/bin/tsc --noEmit",
     "typecheck:classic": "node node_modules/typescript/bin/tsc --noEmit",
+    "test:unit": "node --test lib/*.test.ts",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:install": "playwright install --with-deps chromium"
