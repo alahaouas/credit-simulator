@@ -23,6 +23,18 @@ export function withAuthTimeout<T>(promise: Promise<T>, ms = AUTH_TIMEOUT_MS): P
   })
 }
 
+// For public pages, where signing in is optional: anyone who is signed out, or
+// whose session cannot be read, carries on anonymously.
+export async function getOptionalAccessToken(): Promise<string | undefined> {
+  try {
+    const { data } = await withAuthTimeout(createClient().auth.getSession(), 5000)
+    return data.session?.access_token
+  } catch (err) {
+    console.warn('Could not read the session, continuing signed out:', err)
+    return undefined
+  }
+}
+
 // A stalled first attempt is more often a transient client-side blip (cold
 // DNS/TLS, a flaky connection) than a genuinely unreachable backend — retry
 // once before giving up, so the caller's timeout handling only fires for a

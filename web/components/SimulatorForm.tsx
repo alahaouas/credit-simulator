@@ -212,7 +212,10 @@ export default function SimulatorForm() {
         const dur = parseInt(overrides.max_duration_months)
         if (!isNaN(dur) && dur > 0) req.max_loan_duration_months = dur
       }
-      const result = await simulate(req)
+      // The API saves the simulation to the user's history when it gets a token.
+      // Loaded on submit to keep the Supabase client out of this public page's bundle.
+      const { getOptionalAccessToken } = await import('@/lib/supabase')
+      const result = await simulate(req, await getOptionalAccessToken())
       storeResultSession(result, req)
       router.push('/results')
     } catch (err) {
