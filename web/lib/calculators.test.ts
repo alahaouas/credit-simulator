@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import {
   computeBreakEven,
   computeProjection,
+  computePurchaseTax,
   computeRepayment,
   fmtCurrency,
 } from './calculators.ts'
@@ -105,5 +106,24 @@ describe('computeProjection', () => {
     assert.equal(res.rows.length, 3) // years 1, 2, plus "30 mo"
     assert.equal(res.rows[2].label, '30 mo')
     assert.equal(res.rows[2].value, res.futureValue)
+  })
+})
+
+describe('computePurchaseTax', () => {
+  it('computes each component and the totals, keeping the labels', () => {
+    const res = computePurchaseTax(300_000, [
+      { name: 'Registration tax', rate: 0.1 },
+      { name: 'Notary fees', rate: 0.025 },
+    ])
+    assert.deepEqual(res.rows.map((r) => [r.name, r.amount]), [
+      ['Registration tax', 30_000],
+      ['Notary fees', 7_500],
+    ])
+    assert.equal(res.totalRate, 0.125)
+    assert.equal(res.totalAmount, 37_500)
+  })
+
+  it('returns zero totals without components', () => {
+    assert.deepEqual(computePurchaseTax(300_000, []), { rows: [], totalRate: 0, totalAmount: 0 })
   })
 })

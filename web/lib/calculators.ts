@@ -1,8 +1,9 @@
 /**
  * Pure client-side financial calculation helpers for the results panels.
  *
- * Extracted from EarlyRepaymentPanel, RefinancingBreakEvenPanel, and
- * OpportunityCostPanel so the math can be unit-tested independently of React.
+ * Extracted from EarlyRepaymentPanel, RefinancingBreakEvenPanel,
+ * OpportunityCostPanel, and PurchaseTaxPanel so the math can be unit-tested
+ * independently of React.
  *
  * Note: parseFloat / number arithmetic is intentional here — these are
  * display-only what-if projections with no round-trip to the backend.
@@ -284,5 +285,18 @@ export function computeProjection(
     futureValue,
     investmentGain: futureValue - downPayment,
     rows,
+  }
+}
+
+/** Amount of each purchase-cost component, and the totals. Rates are fractions of the price. */
+export function computePurchaseTax<T extends { rate: number }>(
+  propertyPrice: number,
+  components: T[],
+): { rows: (T & { amount: number })[]; totalRate: number; totalAmount: number } {
+  const rows = components.map(c => ({ ...c, amount: propertyPrice * c.rate }))
+  return {
+    rows,
+    totalRate: rows.reduce((sum, r) => sum + r.rate, 0),
+    totalAmount: rows.reduce((sum, r) => sum + r.amount, 0),
   }
 }

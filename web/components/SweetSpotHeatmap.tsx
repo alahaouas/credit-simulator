@@ -67,7 +67,7 @@ export default function SweetSpotHeatmap({ result, inputs, currency }: Props) {
       setData(resp)
       sessionStorage.setItem(SESSION_HEATMAP_KEY, JSON.stringify(resp))
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : String(err))
+      setError(err instanceof ApiError ? err.message : t('error.generic'))
     } finally {
       setLoading(false)
     }
