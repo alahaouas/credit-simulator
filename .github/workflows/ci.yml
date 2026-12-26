@@ -75,7 +75,7 @@ jobs:
 
       - name: Install package with dev + web extras
         run: |
-          python -m pip install --upgrade pip
+          python -m pip install --upgrade pip setuptools
           pip install -e ".[dev,web]" pip-audit
 
       - name: Audit Python dependencies (pip-audit)
@@ -151,6 +151,7 @@ jobs:
         with:
           name: web-next-build
           path: web/.next
+          include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
 
