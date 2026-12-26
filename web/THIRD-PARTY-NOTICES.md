@@ -5,23 +5,23 @@ Each component remains under its own licence and copyright. This file is generat
 Where a component is offered under a choice of licences that includes MIT, the MIT licence is elected.
 Platform-specific binaries are listed only for the platform the file was generated on.
 
-## Components (70)
+## Components (68)
 
 - @img/colour@1.1.0 (MIT)
 - @img/sharp-win32-x64@0.35.5 (Apache-2.0 AND LGPL-3.0-or-later)
-- @next/env@15.5.28 (MIT)
-- @next/swc-win32-x64-msvc@15.5.28 (MIT)
+- @next/env@15.5.31 (MIT)
+- @next/swc-win32-x64-msvc@15.5.31 (MIT)
 - @reduxjs/toolkit@2.11.2 (MIT)
 - @standard-schema/spec@1.1.0 (MIT)
 - @standard-schema/utils@0.3.0 (MIT)
-- @supabase/auth-js@2.118.0 (MIT)
-- @supabase/functions-js@2.118.0 (MIT)
+- @supabase/auth-js@2.121.0 (MIT)
+- @supabase/functions-js@2.121.0 (MIT)
 - @supabase/phoenix@0.4.5 (MIT)
-- @supabase/postgrest-js@2.118.0 (MIT)
-- @supabase/realtime-js@2.118.0 (MIT)
+- @supabase/postgrest-js@2.121.0 (MIT)
+- @supabase/realtime-js@2.121.0 (MIT)
 - @supabase/ssr@0.12.7 (MIT)
-- @supabase/storage-js@2.118.0 (MIT)
-- @supabase/supabase-js@2.118.0 (MIT)
+- @supabase/storage-js@2.121.0 (MIT)
+- @supabase/supabase-js@2.121.0 (MIT)
 - @swc/helpers@0.5.15 (Apache-2.0)
 - @types/d3-array@3.2.2 (MIT)
 - @types/d3-color@3.1.3 (MIT)
@@ -29,27 +29,26 @@ Platform-specific binaries are listed only for the platform the file was generat
 - @types/d3-interpolate@3.0.4 (MIT)
 - @types/d3-path@3.1.1 (MIT)
 - @types/d3-scale@4.0.9 (MIT)
-- @types/d3-shape@3.1.8 (MIT)
+- @types/d3-shape@3.2.0 (MIT)
 - @types/d3-time@3.0.4 (MIT)
 - @types/d3-timer@3.0.2 (MIT)
 - @types/use-sync-external-store@0.0.6 (MIT)
 - caniuse-lite@1.0.30001810 (CC-BY-4.0)
 - client-only@0.0.1 (MIT)
-- clsx@2.1.1 (MIT)
 - cookie@1.1.1 (MIT)
-- d3-array@3.2.4 (ISC)
-- d3-color@3.1.0 (ISC)
-- d3-ease@3.0.1 (BSD-3-Clause)
-- d3-format@3.1.2 (ISC)
-- d3-interpolate@3.0.1 (ISC)
-- d3-path@3.1.0 (ISC)
-- d3-scale@4.0.2 (ISC)
-- d3-shape@3.2.0 (ISC)
-- d3-time@3.1.0 (ISC)
-- d3-time-format@4.1.0 (ISC)
-- d3-timer@3.0.1 (ISC)
+- d3-array@3.2.5 (ISC)
+- d3-color@3.1.1 (ISC)
+- d3-ease@3.0.2 (BSD-3-Clause)
+- d3-format@3.1.3 (ISC)
+- d3-interpolate@3.0.2 (ISC)
+- d3-path@3.1.1 (ISC)
+- d3-scale@4.0.3 (ISC)
+- d3-shape@3.2.1 (ISC)
+- d3-time@3.1.1 (ISC)
+- d3-time-format@4.1.1 (ISC)
+- d3-timer@3.0.2 (ISC)
 - decimal.js-light@2.5.1 (MIT)
-- es-toolkit@1.46.1 (MIT)
+- es-toolkit@1.54.0 (MIT)
 - eventemitter3@5.0.4 (MIT)
 - iceberg-js@0.8.1 (MIT)
 - immer@11.1.11 (MIT)
@@ -57,26 +56,25 @@ Platform-specific binaries are listed only for the platform the file was generat
 - js-tokens@4.0.0 (MIT)
 - loose-envify@1.4.0 (MIT)
 - nanoid@3.3.20 (MIT)
-- next@15.5.28 (MIT)
+- next@15.5.31 (MIT)
 - picocolors@1.1.1 (ISC)
-- postcss@8.5.31 (MIT)
+- postcss@8.5.35 (MIT)
 - react@18.3.1 (MIT)
 - react-dom@18.3.1 (MIT)
 - react-is@19.2.6 (MIT)
 - react-redux@9.2.0 (MIT)
-- recharts@3.10.1 (MIT)
+- recharts@3.11.3 (MIT)
 - redux@5.0.1 (MIT)
 - redux-thunk@3.1.0 (MIT)
 - reselect@5.2.0 (MIT)
 - scheduler@0.23.2 (MIT)
-- semver@7.8.5 (ISC)
 - sharp@0.35.5 (Apache-2.0)
-- source-map-js@1.2.2 (BSD-3-Clause)
+- source-map-js@1.3.0 (BSD-3-Clause)
 - styled-jsx@5.1.6 (MIT)
 - tiny-invariant@1.3.3 (MIT)
 - tslib@2.8.1 (0BSD)
 - use-sync-external-store@1.6.0 (MIT)
-- victory-vendor@37.3.6 (MIT AND ISC)
+- victory-vendor@38.2.1 (MIT AND ISC AND BSD-3-Clause)
 
 ## Licence texts
 
@@ -364,7 +362,7 @@ third-party archives.
    limitations under the License.
 
 ----------------------------------------
-@next/env@15.5.28, @next/swc-win32-x64-msvc@15.5.28, client-only@0.0.1
+@next/env@15.5.31, @next/swc-win32-x64-msvc@15.5.31, client-only@0.0.1
 (MIT)
 
 No licence file shipped with the package; licence declared in package.json: MIT.
@@ -448,7 +446,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------
-@supabase/auth-js@2.118.0, @supabase/functions-js@2.118.0, @supabase/postgrest-js@2.118.0, @supabase/realtime-js@2.118.0, @supabase/storage-js@2.118.0, @supabase/supabase-js@2.118.0
+@supabase/auth-js@2.121.0, @supabase/functions-js@2.121.0, @supabase/postgrest-js@2.121.0, @supabase/realtime-js@2.121.0, @supabase/storage-js@2.121.0, @supabase/supabase-js@2.121.0
 (MIT)
 
 MIT License
@@ -733,7 +731,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ----------------------------------------
-@types/d3-array@3.2.2, @types/d3-color@3.1.3, @types/d3-ease@3.0.2, @types/d3-interpolate@3.0.4, @types/d3-path@3.1.1, @types/d3-scale@4.0.9, @types/d3-shape@3.1.8, @types/d3-time@3.0.4, @types/d3-timer@3.0.2, @types/use-sync-external-store@0.0.6
+@types/d3-array@3.2.2, @types/d3-color@3.1.3, @types/d3-ease@3.0.2, @types/d3-interpolate@3.0.4, @types/d3-path@3.1.1, @types/d3-scale@4.0.9, @types/d3-shape@3.2.0, @types/d3-time@3.0.4, @types/d3-timer@3.0.2, @types/use-sync-external-store@0.0.6
 (MIT)
 
 MIT License
@@ -1159,20 +1157,6 @@ public licenses.
 Creative Commons may be contacted at creativecommons.org.
 
 ----------------------------------------
-clsx@2.1.1
-(MIT)
-
-MIT License
-
-Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-----------------------------------------
 cookie@1.1.1
 (MIT)
 
@@ -1201,10 +1185,10 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------
-d3-array@3.2.4
+d3-array@3.2.5, d3-color@3.1.1, d3-format@3.1.3, d3-interpolate@3.0.2, d3-scale@4.0.3, d3-shape@3.2.1, d3-time@3.1.1, d3-time-format@4.1.1, d3-timer@3.0.2
 (ISC)
 
-Copyright 2010-2023 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -1219,28 +1203,10 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ----------------------------------------
-d3-color@3.1.0, d3-shape@3.2.0, d3-time@3.1.0
-(ISC)
-
-Copyright 2010-2022 Mike Bostock
-
-Permission to use, copy, modify, and/or distribute this software for any purpose
-with or without fee is hereby granted, provided that the above copyright notice
-and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-THIS SOFTWARE.
-
-----------------------------------------
-d3-ease@3.0.1
+d3-ease@3.0.2
 (BSD-3-Clause)
 
-Copyright 2010-2021 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 Copyright 2001 Robert Penner
 All rights reserved.
 
@@ -1270,46 +1236,10 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------
-d3-format@3.1.2
+d3-path@3.1.1
 (ISC)
 
-Copyright 2010-2026 Mike Bostock
-
-Permission to use, copy, modify, and/or distribute this software for any purpose
-with or without fee is hereby granted, provided that the above copyright notice
-and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-THIS SOFTWARE.
-
-----------------------------------------
-d3-interpolate@3.0.1, d3-scale@4.0.2, d3-time-format@4.1.0, d3-timer@3.0.1
-(ISC)
-
-Copyright 2010-2021 Mike Bostock
-
-Permission to use, copy, modify, and/or distribute this software for any purpose
-with or without fee is hereby granted, provided that the above copyright notice
-and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-THIS SOFTWARE.
-
-----------------------------------------
-d3-path@3.1.0
-(ISC)
-
-Copyright 2015-2022 Mike Bostock
+Copyright 2015-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -1351,16 +1281,12 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------
-es-toolkit@1.46.1
+es-toolkit@1.54.0
 (MIT)
 
 MIT License
 
-Copyright (c) 2024 Viva Republica, Inc
-
-Copyright OpenJS Foundation and other contributors
-
-Parts of the test suite and compatibility layer in `es-toolkit/compat` are derived from Lodash (https://github.com/lodash/lodash) by the OpenJS Foundation (https://openjsf.org/) and Underscore.js by Jeremy Ashkenas, DocumentCloud and Investigative Reporters & Editors (http://underscorejs.org/)
+Copyright (c) 2024 Viva Republica, Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -1554,7 +1480,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------
-next@15.5.28
+next@15.5.31
 (MIT)
 
 The MIT License (MIT)
@@ -1600,7 +1526,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ----------------------------------------
-postcss@8.5.31
+postcss@8.5.35
 (MIT)
 
 The MIT License (MIT)
@@ -1703,7 +1629,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------
-recharts@3.10.1
+recharts@3.11.3
 (MIT)
 
 The MIT License (MIT)
@@ -1755,27 +1681,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------
-semver@7.8.5
-(ISC)
-
-The ISC License
-
-Copyright (c) Isaac Z. Schlueter and Contributors
-
-Permission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted, provided that the above
-copyright notice and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
-WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
-MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
-ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
-WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
-ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
-IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-
-----------------------------------------
-source-map-js@1.2.2
+source-map-js@1.3.0
 (BSD-3-Clause)
 
 Copyright (c) 2009-2011, Mozilla Foundation and contributors
@@ -1876,7 +1782,156 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
 ----------------------------------------
-victory-vendor@37.3.6
-(MIT AND ISC)
+victory-vendor@38.2.1
+(MIT AND ISC AND BSD-3-Clause)
 
-No licence file shipped with the package; licence declared in package.json: MIT AND ISC.
+The MIT License (MIT)
+
+Copyright (c) 2015-2026 Nearform.
+
+Copyright (c) 2016-2020 Alexey Svetliakov <https://github.com/asvetliakov>,
+snerks <https://github.com/snerks>, Krzysztof Cebula <https://github.com
+Havret>, Vitaliy Polyanskiy <https://github.com/alreadyExisted>, James Lismore
+<https://github.com/jlismore>, Stack Builders <https://github.com
+stackbuilders>, Esteban Ibarra <https://github.com/ibarrae>, Dominic Lee
+<https://github.com/dominictwlee>, Dave Vedder <https://github.com
+veddermatic>, Alec Flett <https://github.com/alecf> and potentially other
+DefinitelyTyped contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+================================================================================
+Third-party software
+================================================================================
+
+`victory-vendor` bundles transpiled copies of the following libraries in
+`lib-vendor/` (used by the CommonJS build). Their licenses are reproduced
+below. The original license file for each library is also available at
+`lib-vendor/<library>/LICENSE`.
+
+--------------------------------------------------------------------------------
+d3-array (ISC), d3-color (ISC), d3-format (ISC), d3-interpolate (ISC),
+d3-path (ISC), d3-scale (ISC), d3-shape (ISC), d3-time (ISC),
+d3-time-format (ISC), d3-timer (ISC), internmap (ISC)
+--------------------------------------------------------------------------------
+
+Copyright 2010-2022 Mike Bostock
+Copyright 2010-2021 Mike Bostock
+Copyright 2015-2021 Mike Bostock
+Copyright 2021 Mike Bostock
+
+Permission to use, copy, modify, and/or distribute this software for any purpose
+with or without fee is hereby granted, provided that the above copyright notice
+and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
+
+--------------------------------------------------------------------------------
+d3-ease (BSD-3-Clause)
+--------------------------------------------------------------------------------
+
+Copyright 2010-2021 Mike Bostock
+Copyright 2001 Robert Penner
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the author nor the names of contributors may be used to
+  endorse or promote products derived from this software without specific prior
+  written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--------------------------------------------------------------------------------
+d3-voronoi (BSD-3-Clause)
+--------------------------------------------------------------------------------
+
+Copyright 2010-2016 Mike Bostock
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the author nor the names of contributors may be used to
+  endorse or promote products derived from this software without specific prior
+  written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Copyright (C) 2010-2013 Raymond Hill
+https://github.com/gorhill/Javascript-Voronoi
+
+Licensed under The MIT License
+http://en.wikipedia.org/wiki/MIT_License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
