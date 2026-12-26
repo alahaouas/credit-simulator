@@ -85,6 +85,30 @@ class TestListSimulations:
         )
         assert resp.status_code == 200
 
+    def test_cursor_with_z_suffix_accepted(self, mock_db_with_sim):
+        resp = client.get(
+            "/api/simulations?cursor=2026-01-01T00:00:00Z",
+            headers={"Authorization": BEARER},
+        )
+        assert resp.status_code == 200
+
+    def test_invalid_cursor_returns_422(self, mock_db):
+        resp = client.get(
+            "/api/simulations?cursor=not-a-timestamp",
+            headers={"Authorization": BEARER},
+        )
+        assert resp.status_code == 422
+
+    def test_search_escapes_underscore_wildcard(self, mock_db_with_sim):
+        resp = client.get(
+            "/api/simulations?search=my_plan",
+            headers={"Authorization": BEARER},
+        )
+        assert resp.status_code == 200
+        or_expr = mock_db_with_sim.table.return_value.or_.call_args[0][0]
+        assert r"name.ilike.%my\_plan%" in or_expr
+        assert "tags.cs.{my_plan}" in or_expr
+
     def test_limit_param_accepted(self, mock_db_with_sim):
         resp = client.get(
             "/api/simulations?limit=5",

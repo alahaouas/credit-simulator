@@ -23,16 +23,20 @@ five-hour session pool as local sessions and can empty it unattended.
 
 ## What it does
 
+Triggered via `workflow_run` when the `CI` workflow completes with `success` on a
+`pull_request` event authored by `dependabot[bot]`. (`pull_request_target` was retired
+after GitHub blocked it by default on public repositories on 2026-12-02.)
+
 | Step | Behaviour |
 |---|---|
-| Gate | Runs only when `pull_request.user.login == 'dependabot[bot]'` and the PR is not a draft |
-| Metadata | `dependabot/fetch-metadata` (pinned to a SHA) reports the update type |
-| Majors | `version-update:semver-major` sets `SKIP=1` and the PR is left open with a notice |
+| Gate | Runs only when `workflow_run.event == 'pull_request'`, `conclusion == 'success'`, and `actor.login == 'dependabot[bot]'` |
+| Metadata | Resolves the matching open non-draft Dependabot PR for `head_sha` via the GitHub API and parses all `from X to Y` / table version transitions |
+| Majors | Any major bump (or unparseable transition — fail-closed) sets `skip=1` and leaves the PR open for a human |
 | Wait | Polls `gh pr checks` every 30 s, up to 25 minutes |
-| Merge | `gh pr merge --squash --delete-branch` |
+| Merge | `gh pr merge --squash` |
 
-For a **grouped** PR, `update-type` is the highest in the group — one major anywhere in
-the group holds the whole PR back.
+For a **grouped** PR, every table row is checked — one major anywhere in the group holds
+the whole PR back.
 
 ## Two details that are easy to get wrong
 
@@ -69,9 +73,9 @@ an empty array and keeps waiting.
 
 ## Security
 
-`pull_request_target` runs with the base repository's token and write permissions, so
-the workflow must never check out or execute the PR's code. It does not — every step
-talks to the GitHub API only. Do not add an `actions/checkout` step to this file.
+`workflow_run` runs with the default branch's token and write permissions, so the
+workflow must never check out or execute the PR's code. It does not — every step talks
+to the GitHub API only. Do not add an `actions/checkout` step to this file.
 
 ## Related configuration
 

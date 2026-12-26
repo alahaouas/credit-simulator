@@ -4,54 +4,107 @@ name: Dependabot auto-merge
 # green. Majors are left open on purpose: a major bump is work to do, not a rubber
 # stamp.
 #
-# pull_request_target runs with the base repository's token, so this workflow must
-# never check out or execute the PR's code. It does not: every step below talks to
-# the GitHub API only.
+# Uses workflow_run (triggered when CI completes successfully) rather than
+# pull_request_target, which GitHub blocked by default on public repositories
+# starting December 2, 2026. This workflow never checks out PR code: every step
+# talks to the GitHub API only.
 
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
 
 permissions:
   contents: write
   pull-requests: write
 
 concurrency:
-  group: dependabot-automerge-${{ github.event.pull_request.number }}
+  group: dependabot-automerge-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: true
 
 jobs:
   automerge:
     name: Auto-merge patch and minor bumps
-    # user.login rather than github.actor: on a synchronize the actor is whoever
-    # pushed, which is not always Dependabot even on a Dependabot branch.
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && !github.event.pull_request.draft
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Read Dependabot metadata
+      - name: Resolve PR and verify semver bump type
         id: meta
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      # For a grouped PR this is the highest update-type in the group, so one major
-      # anywhere in the group holds the whole PR back.
-      - name: Skip majors
-        if: steps.meta.outputs.update-type == 'version-update:semver-major'
-        run: |
-          echo "::notice::${{ steps.meta.outputs.dependency-names }} is a major update — leaving this PR for a human."
-          echo "SKIP=1" >> "$GITHUB_ENV"
-
-      # Waits on every check on the PR head except this workflow's own job. gh pr
-      # checks --watch is not usable here: a pull_request_target run DOES appear in
-      # the PR's own check list (measured on #240), so it would wait on itself until
-      # the job timeout and never merge.
-      - name: Wait for all other checks
-        if: env.SKIP != '1'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+
+          repo = os.environ["REPO"]
+          sha = os.environ["HEAD_SHA"]
+          out_path = os.environ["GITHUB_OUTPUT"]
+
+          def write_out(k: str, v: str) -> None:
+              with open(out_path, "a", encoding="utf-8") as fh:
+                  fh.write(f"{k}={v}\n")
+
+          prs = json.loads(
+              subprocess.check_output(
+                  ["gh", "api", f"repos/{repo}/commits/{sha}/pulls"], text=True
+              )
+          )
+          open_prs = [
+              p for p in prs
+              if p.get("state") == "open"
+              and not p.get("draft")
+              and p.get("user", {}).get("login") == "dependabot[bot]"
+              and p.get("head", {}).get("sha") == sha
+          ]
+          if len(open_prs) != 1:
+              print(f"::notice::Expected 1 matching open Dependabot PR for {sha}, found {len(open_prs)} — skipping.")
+              write_out("skip", "1")
+              sys.exit(0)
+
+          pr = open_prs[0]
+          pr_url = pr["html_url"]
+          title = pr.get("title") or ""
+          body = pr.get("body") or ""
+
+          # Extract every version transition reported by Dependabot:
+          #   - single PR title/body: "from 1.2.3 to 1.4.0"
+          #   - grouped PR table row: "| [pkg](...) | `1.2.3` | `1.4.0` |"
+          transitions: list[tuple[str, str]] = []
+          for m in re.finditer(r"from\s+v?(\d+\.\d+(?:\.\d+)?)\s+to\s+v?(\d+\.\d+(?:\.\d+)?)", f"{title}\n{body}"):
+              transitions.append((m.group(1), m.group(2)))
+          for m in re.finditer(r"\|\s*`v?(\d+\.\d+(?:\.\d+)?)`\s*\|\s*`v?(\d+\.\d+(?:\.\d+)?)`\s*\|", body):
+              transitions.append((m.group(1), m.group(2)))
+
+          # Fail closed: if we cannot parse any version transition, leave for a human.
+          if not transitions:
+              print(f"::notice::Could not parse semver transitions for {pr_url} — leaving for a human.")
+              write_out("skip", "1")
+              sys.exit(0)
+
+          for old_v, new_v in transitions:
+              old_major = int(old_v.split(".")[0])
+              new_major = int(new_v.split(".")[0])
+              if new_major > old_major:
+                  print(f"::notice::{pr_url} includes a major update ({old_v} -> {new_v}) — leaving for a human.")
+                  write_out("skip", "1")
+                  sys.exit(0)
+
+          print(f"Eligible minor/patch Dependabot PR: {pr_url} ({len(transitions)} version transition(s) verified)")
+          write_out("skip", "0")
+          write_out("pr_url", pr_url)
+          PY
+
+      - name: Wait for all other checks
+        if: steps.meta.outputs.skip == '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ steps.meta.outputs.pr_url }}
         run: |
           set -uo pipefail
           for _ in $(seq 1 50); do
@@ -60,15 +113,9 @@ jobs:
             checks=$(gh pr checks "$PR_URL" --json name,state \
               --jq '[.[] | select(.name | test("Auto-merge patch and minor bumps") | not)]' 2>/dev/null || true)
             [ -n "$checks" ] || checks='[]'
-            # Allowlist, not denylist. gh reports at least a dozen states — REQUESTED,
-            # ERROR and STALE among them — and treating "not in my list of pending
-            # states" as done would merge on a check that had errored or not started.
-            # Only these three count as finished-and-fine; only these count as failed;
-            # anything else keeps the loop waiting, which is the safe direction.
+            # Allowlist, not denylist: only SUCCESS/SKIPPED/NEUTRAL count as green;
+            # named failure states abort; anything else keeps waiting.
             total=$(jq 'length' <<<"$checks")
-            # `index($s) != null` is deliberate: index returns 0 for a first-position
-            # match, and a bare `select(index(...))` happens to work only because jq
-            # treats 0 as truthy. Explicit is safer than relying on that.
             ok=$(jq '[.[] | select(.state as $s | ["SUCCESS","SKIPPED","NEUTRAL"] | index($s) != null)] | length' <<<"$checks")
             failed=$(jq -r '[.[] | select(.state as $s | ["FAILURE","TIMED_OUT","CANCELLED","ACTION_REQUIRED","STARTUP_FAILURE","ERROR","STALE"] | index($s) != null)] | map(.name) | join(", ")' <<<"$checks")
             pending=$((total - ok))
@@ -89,8 +136,8 @@ jobs:
           echo "SKIP=1" >> "$GITHUB_ENV"
 
       - name: Squash-merge
-        if: env.SKIP != '1'
+        if: steps.meta.outputs.skip == '0' && env.SKIP != '1'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge "$PR_URL" --squash --delete-branch
+          PR_URL: ${{ steps.meta.outputs.pr_url }}
+        run: gh pr merge "$PR_URL" --squash
