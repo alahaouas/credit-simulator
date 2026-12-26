@@ -109,7 +109,11 @@ export default function AlertsPage() {
         <h1 className="text-2xl font-bold tracking-tight mb-1">{t('alerts.title')}</h1>
         <p className="text-gray-500 dark:text-gray-400 mb-6">{t('alerts.subtitle')}</p>
 
-        {!accessToken && !loading ? (
+        {loadError && <p role="alert" className="text-red-500 text-sm mb-4">{loadError}</p>}
+
+        {/* Without a session because the check failed, the error above says so: do not
+            tell a signed-in user to sign in. */}
+        {!accessToken && !loading ? loadError ? null : (
           <p className="text-gray-500 dark:text-gray-400">
             {t('alerts.signin_required')}{' '}
             <Link href="/auth" className="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 rounded">{t('nav.signin')}</Link>
@@ -168,7 +172,6 @@ export default function AlertsPage() {
               </button>
             </form>
             {createError && <p className="text-red-500 text-sm mb-4">{createError}</p>}
-            {loadError && <p role="alert" className="text-red-500 text-sm mb-4">{loadError}</p>}
             {actionError && <p role="alert" className="text-red-500 text-sm mb-4">{actionError}</p>}
 
             <p className="text-xs text-gray-400 dark:text-gray-500 mb-6">{t('alerts.cron_note')}</p>

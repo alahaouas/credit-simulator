@@ -70,10 +70,15 @@ export default function WhatIfPanel({ original, originalRequest, currency }: Pro
       return
     }
 
+    // The previous request was cancelled by the cleanup below, so nothing else would
+    // clear its spinner while the field is empty.
+    if (isNaN(rateNum) || isNaN(durationNum) || isNaN(dpNum)) {
+      setLoading(false)
+      return
+    }
+
     let cancelled = false
     timerRef.current = setTimeout(async () => {
-      if (isNaN(rateNum) || isNaN(durationNum) || isNaN(dpNum)) return
-
       const seq = ++requestSeqRef.current
       setLoading(true)
       setError(null)

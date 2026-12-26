@@ -324,7 +324,7 @@ class CountryProfileResponse(BaseModel):
     max_debt_ratio: str
     max_loan_duration_months: int
     last_updated_date: str
-    has_live_source: bool = True
+    has_live_source: bool
     ltv_rate_tiers: list[LtvRateTierResponse]
 
 

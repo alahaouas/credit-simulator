@@ -71,5 +71,5 @@ test('alerts page surfaces load errors instead of failing silently', async ({ pa
 
   await page.goto('/alerts')
 
-  await expect(page.getByRole('alert')).toContainText('Database unavailable')
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Database unavailable')
 })

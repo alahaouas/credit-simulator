@@ -45,7 +45,7 @@ const ECB_COUNTRIES = new Set(['FR', 'DE', 'ES', 'IT', 'PT'])
 
 async function fetchEcbRate(country: string): Promise<number> {
   const url =
-    `https://data.ecb.europa.eu/api/v1/data/MIR/` +
+    `https://data-api.ecb.europa.eu/service/data/MIR/` +
     `M.${country}.B.A2C.F.R.A.2250.EUR.N?lastNObservations=1&format=jsondata`
   const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
   if (!res.ok) throw new Error(`ECB API error ${res.status} for ${country}`)

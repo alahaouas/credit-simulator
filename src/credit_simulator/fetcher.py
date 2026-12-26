@@ -13,6 +13,9 @@ import requests
 
 from .config import FETCH_TIMEOUT_SECONDS as _TIMEOUT
 
+# The Bank of England answers 403 to the default python-requests User-Agent.
+_HEADERS = {"User-Agent": "mortgage-rate-fetcher/1.0"}
+
 # ECB country codes that use the MIR series
 # Note: BE is excluded — the ECB MIR endpoint for Belgium is unreliable;
 # use the manually maintained static rate in profiles.py instead.
@@ -26,11 +29,12 @@ def has_live_source(country: str) -> bool:
     """Return True if *country* has a configured online rate fetcher."""
     return country.upper() in LIVE_RATE_COUNTRIES
 
+
 # ECB Data Portal endpoint template
 # Series: MIR.M.{CC}.B.A2C.F.R.A.2250.EUR.N
 # monthly · country · new business · housing loans · annualised agreed rate · households · EUR
 _ECB_URL = (
-    "https://data.ecb.europa.eu/api/v1/data/MIR/"
+    "https://data-api.ecb.europa.eu/service/data/MIR/"
     "M.{cc}.B.A2C.F.R.A.2250.EUR.N"
     "?lastNObservations=1&format=jsondata"
 )
@@ -68,7 +72,7 @@ def fetch_rate(country: str) -> Decimal:
 def _fetch_ecb(country_code: str) -> Decimal:
     url = _ECB_URL.format(cc=country_code)
     try:
-        resp = requests.get(url, timeout=_TIMEOUT)
+        resp = requests.get(url, headers=_HEADERS, timeout=_TIMEOUT)
         resp.raise_for_status()
     except requests.RequestException as exc:
         raise FetchError(f"ECB API request failed: {exc}") from exc
@@ -102,7 +106,7 @@ def _fetch_boe() -> Decimal:
         "?csv.x=yes&Datefrom=01/Jan/2024&Dateto=now&SeriesCodes=IUMTLMV&CSVF=TT&UsingCodes=Y"
     )
     try:
-        resp = requests.get(url, timeout=_TIMEOUT)
+        resp = requests.get(url, headers=_HEADERS, timeout=_TIMEOUT)
         resp.raise_for_status()
     except requests.RequestException as exc:
         raise FetchError(f"Bank of England API request failed: {exc}") from exc
