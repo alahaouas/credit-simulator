@@ -79,6 +79,7 @@ export default function WhatIfPanel({ original, originalRequest, currency }: Pro
           include_schedule: false,
           include_sweet_spot: false,
         }
+        // No token on purpose: the API would save every tweak to the user's history.
         const res = await simulate(req)
         setTweaked(res)
       } catch (e) {
