@@ -76,7 +76,10 @@ jobs:
       - name: Install package with dev + web extras
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,web]"
+          pip install -e ".[dev,web]" pip-audit
+
+      - name: Audit Python dependencies (pip-audit)
+        run: pip-audit --progress-spinner off
 
       - name: Lint (ruff)
         run: ruff check src/ tests/ api/
@@ -143,9 +146,17 @@ jobs:
       - name: Build (Next.js)
         run: npm run build
 
+      - name: Upload Next.js build for E2E
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-next-build
+          path: web/.next
+          retention-days: 1
+          if-no-files-found: error
+
   e2e:
     name: Web — Playwright E2E
-    needs: changes
+    needs: [changes, web]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     defaults:
@@ -154,6 +165,7 @@ jobs:
     env:
       NEXT_PUBLIC_SUPABASE_URL: https://ci.placeholder.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+      PLAYWRIGHT_SKIP_BUILD: '1'
     steps:
       - uses: actions/checkout@v7
 
@@ -166,6 +178,12 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Download Next.js build from web job
+        uses: actions/download-artifact@v7
+        with:
+          name: web-next-build
+          path: web/.next
 
       - name: Cache Playwright browsers
         id: pw-cache
