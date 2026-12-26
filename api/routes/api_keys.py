@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from ..auth import hash_api_key, require_user
 from ..constants import API_KEY_DISPLAY_PREFIX_LEN, API_KEY_PREFIX
-from ..db import get_db
+from ..db import require_db
 from ..limiter import limiter
 from ..models import ApiKeySummaryResponse, CreatedApiKeyResponse
 
@@ -34,10 +34,8 @@ class CreateKeyRequest(BaseModel):
 @router.get("/keys", response_model=list[ApiKeySummaryResponse], summary="List API keys")
 def list_keys(
     user_id: str = Depends(require_user),
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> list[dict]:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     resp = (
         db.table("api_keys")
         .select("id,name,key_prefix,created_at,last_used_at")
@@ -54,10 +52,8 @@ def create_key(
     request: Request,
     body: CreateKeyRequest,
     user_id: str = Depends(require_user),
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> dict:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     name = body.name.strip()
     if not name:
         raise HTTPException(status_code=422, detail="Key name cannot be empty")
@@ -98,10 +94,8 @@ def create_key(
 def delete_key(
     key_id: str,
     user_id: str = Depends(require_user),
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> None:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     resp = (
         db.table("api_keys")
         .delete()

@@ -367,6 +367,66 @@ test('C4: best profile quality prefills overrides from annual_rate_best', async 
   await page.locator('details summary').click()
 
   await expect(page.locator('details input[type="number"]').first()).toHaveValue('2.9000')
+  // The live rate is a market average: it must not replace the 'best' rate.
+  await expect(page.getByRole('button', { name: /refresh live rate/i })).toHaveCount(0)
+})
+
+test('C3: a live rate that arrives after switching country is not applied', async ({ page }) => {
+  let capturedBody: Record<string, unknown> | null = null
+  let releaseRefresh = () => {}
+  const refreshHeld = new Promise<void>((resolve) => { releaseRefresh = resolve })
+
+  await page.route(/\/api\/profiles\/(FR|DE)$/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        code: route.request().url().slice(-2),
+        currency: 'EUR',
+        annual_rate_average: '0.0350',
+        annual_rate_best: '0.0290',
+        insurance_rate_average: '0.0030',
+        insurance_rate_best: '0.0010',
+        purchase_tax_rate: '0.05',
+        taxes_financeable: false,
+        min_down_payment_ratio: '0.00',
+        max_debt_ratio: '0.35',
+        max_loan_duration_months: 300,
+        last_updated_date: '',
+        ltv_rate_tiers: [],
+      }),
+    })
+  })
+  await page.route(/\/api\/profiles\/FR\/refresh$/, async (route) => {
+    await refreshHeld
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ country: 'FR', annual_rate_average: '0.0999' }),
+    })
+  })
+  await page.route(/\/api\/simulate/, async (route) => {
+    capturedBody = await route.request().postDataJSON()
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_RESPONSE) })
+  })
+
+  await page.goto('/simulate')
+  await page.locator('#country').selectOption('FR')
+  await page.getByRole('button', { name: /refresh live rate/i }).click()
+  await page.locator('#country').selectOption('DE')
+  const refreshed = page.waitForResponse(/\/api\/profiles\/FR\/refresh$/)
+  releaseRefresh()
+  await refreshed
+  await expect(page.getByRole('button', { name: /refresh live rate/i })).toBeEnabled()
+  await expect(page.getByText(/Live: /)).toHaveCount(0)
+
+  await page.locator('#property_price').fill('300000')
+  await page.locator('#monthly_net_income').fill('4000')
+  await page.locator('#available_savings').fill('80000')
+  await page.locator('form button[type=submit]').click()
+  await page.waitForURL(/\/results$/)
+  expect((capturedBody as Record<string, unknown> | null)?.country).toBe('DE')
+  expect((capturedBody as Record<string, unknown> | null)?.annual_interest_rate).toBeUndefined()
 })
 
 test('results sweet-spot table renders real backend shape with ISO currency and no NaN', async ({ page }) => {

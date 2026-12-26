@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 
+from fastapi import Depends, HTTPException
+
 from supabase import Client, create_client
 
 
@@ -18,3 +20,10 @@ def _build_client() -> Client | None:
 
 def get_db() -> Client | None:
     return _build_client()
+
+
+def require_db(db: Client | None = Depends(get_db)) -> Client:
+    """FastAPI dependency that returns the Supabase client or raises HTTP 503."""
+    if db is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    return db

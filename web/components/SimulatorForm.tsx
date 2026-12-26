@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { simulate, getProfile, refreshRate, SimulateRequest, ApiError, type CountryProfile } from '@/lib/api'
 import {
@@ -89,6 +89,9 @@ export default function SimulatorForm() {
 
   // C3 — live rate
   const [liveRatePct, setLiveRatePct] = useState<string | null>(null)
+  // Which country and quality the overrides belong to: a response that arrives after
+  // the user switched must not be applied to the new selection.
+  const activeKey = useRef<string | null>(null)
   const [refreshingRate, setRefreshingRate] = useState(false)
   const [refreshRateError, setRefreshRateError] = useState(false)
 
@@ -119,25 +122,28 @@ export default function SimulatorForm() {
     setLiveRatePct(null)
     setRefreshRateError(false)
     if (!form.country) {
+      activeKey.current = null
       setOverrides(EMPTY_OVERRIDES)
       return
     }
     const key = overridesKey(form.country, form.profile_quality)
+    activeKey.current = key
     // Try sessionStorage first
     const stored = sessionStorage.getItem(key)
     if (stored) {
-      try { setOverrides(JSON.parse(stored)); return } catch { /* ignore malformed */ }
+      try { setOverrides(JSON.parse(stored)); setLoadingProfile(false); return } catch { /* ignore malformed */ }
     }
     // Fetch profile defaults
     setLoadingProfile(true)
     getProfile(form.country)
       .then(p => {
+        if (activeKey.current !== key) return
         const next = buildProfileOverrides(p, form.profile_quality)
         setOverrides(next)
         sessionStorage.setItem(key, JSON.stringify(next))
       })
       .catch(() => { /* ignore fetch errors */ })
-      .finally(() => setLoadingProfile(false))
+      .finally(() => { if (activeKey.current === key) setLoadingProfile(false) })
   }, [form.country, form.profile_quality])
 
   function set(field: string, value: string | boolean) {
@@ -163,27 +169,30 @@ export default function SimulatorForm() {
     setLoadingProfile(true)
     getProfile(form.country)
       .then(p => {
+        if (activeKey.current !== key) return
         const next = buildProfileOverrides(p, form.profile_quality)
         setOverrides(next)
         sessionStorage.setItem(key, JSON.stringify(next))
       })
       .catch(() => { /* ignore fetch errors */ })
-      .finally(() => setLoadingProfile(false))
+      .finally(() => { if (activeKey.current === key) setLoadingProfile(false) })
   }
 
   // C3 — refresh live rate
   async function handleRefreshRate() {
     if (!form.country) return
+    const key = overridesKey(form.country, form.profile_quality)
     setRefreshingRate(true)
     setRefreshRateError(false)
     setLiveRatePct(null)
     try {
       const res = await refreshRate(form.country)
+      if (activeKey.current !== key) return
       const pct = (parseFloat(res.annual_rate_average) * 100).toFixed(4)
       setLiveRatePct(pct)
       setOverride('annual_interest_rate_pct', pct)
     } catch {
-      setRefreshRateError(true)
+      if (activeKey.current === key) setRefreshRateError(true)
     } finally {
       setRefreshingRate(false)
     }
@@ -318,8 +327,9 @@ export default function SimulatorForm() {
             </div>
           </div>
 
-          {/* C3 — Live rate refresh */}
-          {form.country && (
+          {/* C3 — Live rate refresh. The sources only publish a market average, which would
+              replace the lower rate of the 'best' profile. */}
+          {form.country && form.profile_quality !== 'best' && (
             <div className="flex items-center gap-2">
               <button
                 type="button"

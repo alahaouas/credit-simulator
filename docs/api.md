@@ -164,20 +164,25 @@ List the authenticated user's saved simulations, newest first.
 ### Response
 
 ```json
-[
-  {
-    "id": "22222222-...",
-    "created_at": "2026-05-11T10:00:00+00:00",
-    "inputs": { "property_price": "300000", ... },
-    "result": { "down_payment": "60000.00", ... },
-    "name": "Brussels apartment",
-    "tags": ["primary", "2026"]
-  }
-]
+{
+  "items": [
+    {
+      "id": "22222222-...",
+      "created_at": "2026-05-11T10:00:00+00:00",
+      "inputs": { "property_price": "300000", ... },
+      "result": { "down_payment": "60000.00", ... },
+      "name": "Brussels apartment",
+      "tags": ["primary", "2026"],
+      "share_token": null
+    }
+  ],
+  "next_cursor": null
+}
 ```
 
 Schedule is not included in the list view. `name` is `null` and `tags` is `[]`
-until set via `PATCH /api/simulations/{id}`.
+until set via `PATCH /api/simulations/{id}`. `share_token` is `null` when the simulation
+is not shared or its link has expired.
 
 ### Error responses
 
