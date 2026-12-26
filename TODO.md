@@ -21,8 +21,8 @@ Tracked follow-up items from the December 2026 codebase review (P0/P1 items were
   - Every route now declares a `response_model`, enforced by `tests/api/test_openapi_contract.py`. Remaining: generate/verify TypeScript response types from `/api/openapi.json` (or run a live-backend Playwright smoke spec) so frontend mocks cannot drift from FastAPI again.
 - [x] **Add unit tests for client-side financial calculators** — `web/lib/calculators.ts`, `web/lib/calculators.test.ts`
   - Extracted pure math from `EarlyRepaymentPanel`, `RefinancingBreakEvenPanel`, `OpportunityCostPanel`, and `PurchaseTaxPanel` into `web/lib/calculators.ts` with `node --test` unit tests (`npm run test:unit` in CI).
-- [ ] **Test the Supabase Edge Function handler** — [`supabase/functions/rate-alerts/index.ts`](supabase/functions/rate-alerts/index.ts)
-  - The pure helpers in `logic.ts` are covered by `logic.test.ts`, run with `node --test` in CI. Remaining: the request handler, in particular per-alert error isolation and no cooldown when no email was sent.
+- [x] **Test the Supabase Edge Function handler** — [`supabase/functions/rate-alerts/handler.ts`](supabase/functions/rate-alerts/handler.ts), [`supabase/functions/rate-alerts/handler.test.ts`](supabase/functions/rate-alerts/handler.test.ts)
+  - Extracted dependency-injected `createRateAlertsHandler` from `index.ts` and covered auth rejection, 500 error masking, cooldown skipping, no-email-no-cooldown, per-alert error isolation, and rate/user deduplication under `node --test` in CI.
 - [ ] **Deduplicate Next.js CI builds** — [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
   - `--disable-web-security` has been removed from `web/playwright.config.ts`; remaining work is avoiding running `npm run build` twice across the `web` and `e2e` CI jobs (or sharing `.next` via artifact).
 - [ ] **Track `slowapi` Python 3.16 deprecation warning**
