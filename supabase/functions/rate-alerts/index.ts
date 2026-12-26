@@ -5,7 +5,8 @@
  * For each active alert it:
  *   1. Fetches the current average rate for the country.
  *   2. If current rate ≤ target rate, emails the user via Resend.
- *   3. Updates last_notified_at on the alert row.
+ *   3. If the email was sent, updates last_notified_at on the alert row, which
+ *      silences that alert for ALERT_COOLDOWN_DAYS (default 7).
  *
  * Required env vars (set in Supabase Dashboard → Edge Functions → Secrets):
  *   RESEND_API_KEY   — Resend API key for transactional email
@@ -29,6 +30,9 @@ const RESEND_FROM = Deno.env.get('RESEND_FROM') ?? 'alerts@creditsimulator.app'
 const CRON_SECRET = Deno.env.get('CRON_SECRET') ?? ''
 const ALERT_COOLDOWN_DAYS = Math.max(1, Number.parseInt(Deno.env.get('ALERT_COOLDOWN_DAYS') ?? '7', 10) || 7)
 const FETCH_TIMEOUT_MS = 10_000
+// Runs are a day apart but never to the second: without slack, a run that starts
+// slightly early would skip an alert whose cooldown is about to end for another day.
+const COOLDOWN_TOLERANCE_MS = 60 * 60 * 1000
 
 const ECB_COUNTRIES = new Set(['FR', 'DE', 'ES', 'IT', 'PT'])
 
@@ -150,15 +154,16 @@ async function fetchRate(country: string): Promise<number | null> {
 // Email via Resend
 // ---------------------------------------------------------------------------
 
+/** Returns false when no email was sent because Resend is not configured. */
 async function sendEmail(
   to: string,
   country: string,
   targetMicros: number,
   currentMicros: number,
-): Promise<void> {
+): Promise<boolean> {
   if (!RESEND_API_KEY) {
     console.warn('RESEND_API_KEY not set — skipping email to', to)
-    return
+    return false
   }
   const targetPct = formatMicrosAsPercent(targetMicros)
   const currentPct = formatMicrosAsPercent(currentMicros)
@@ -186,6 +191,7 @@ async function sendEmail(
   if (!res.ok) {
     throw new Error(`Resend API error ${res.status}: ${await res.text()}`)
   }
+  return true
 }
 
 // ---------------------------------------------------------------------------
@@ -231,7 +237,7 @@ Deno.serve(async (req: Request) => {
     rates[country] = await fetchRate(country)
   }
 
-  const cooldownMs = ALERT_COOLDOWN_DAYS * 24 * 60 * 60 * 1000
+  const cooldownMs = ALERT_COOLDOWN_DAYS * 24 * 60 * 60 * 1000 - COOLDOWN_TOLERANCE_MS
   const nowMs = Date.now()
   const emailCache = new Map<string, string | null>()
 
@@ -264,10 +270,13 @@ Deno.serve(async (req: Request) => {
       }
       if (!email) continue
 
-      await sendEmail(email, alert.country, targetMicros, currentMicros)
+      const sent = await sendEmail(email, alert.country, targetMicros, currentMicros)
+      // No email, no cooldown: the alert must still fire once Resend is configured.
+      if (!sent) continue
+
       const { error: updateError } = await supabase
         .from('rate_alerts')
-        .update({ last_notified_at: new Date().toISOString() })
+        .update({ last_notified_at: new Date(nowMs).toISOString() })
         .eq('id', alert.id)
       if (updateError) {
         console.error(`Failed to update last_notified_at for alert ${alert.id}:`, updateError.message)

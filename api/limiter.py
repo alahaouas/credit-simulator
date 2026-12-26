@@ -24,6 +24,7 @@ import logging
 import os
 
 from fastapi import HTTPException, Request
+from limits import parse
 from slowapi import Limiter
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,11 @@ def client_key(request: Request) -> str:
     user_id = getattr(request.state, "user_id", None)
     if user_id:
         return f"user:{user_id}"
+    return client_ip_key(request)
 
+
+def client_ip_key(request: Request) -> str:
+    """Return the per-address bucket, or raise when the address cannot be trusted."""
     header = os.environ.get("TRUSTED_CLIENT_IP_HEADER", "").strip().lower()
     if header:
         if _storage_uri() is None:
@@ -93,3 +98,20 @@ def client_key(request: Request) -> str:
 
 
 limiter = Limiter(key_func=client_key, storage_uri=_storage_uri() or "memory://")
+
+_API_KEY_ATTEMPTS = parse("60/minute")
+
+
+def limit_api_key_attempts(request: Request) -> None:
+    """Cap API-key verifications per client address.
+
+    Each verification costs a slow PBKDF2 hash, and authentication runs as a
+    dependency, before any ``@limiter.limit`` on the route. The caller is not
+    identified yet, so the bucket is always the address.
+    """
+    if not limiter.limiter.hit(_API_KEY_ATTEMPTS, "api-key-auth", client_ip_key(request)):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many API key requests",
+            headers={"Retry-After": "60"},
+        )

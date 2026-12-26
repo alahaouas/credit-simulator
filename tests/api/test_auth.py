@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from api.auth import AuthRejected
@@ -42,8 +43,42 @@ class TestBearerAuthRejection:
         finally:
             app.dependency_overrides.clear()
 
+    @pytest.mark.parametrize("status", [429, 500])
+    def test_auth_backend_failure_is_503_not_unauthenticated(self, status):
+        """GoTrue's own 429/500 also raise AuthApiError but say nothing about the token."""
+        from supabase_auth.errors import AuthApiError
+
+        db = MagicMock()
+        db.auth.get_user.side_effect = AuthApiError("backend failure", status, None)
+
+        app.dependency_overrides[get_db] = lambda: db
+        try:
+            resp = client.get("/api/alerts", headers={"Authorization": "Bearer some.jwt"})
+            assert resp.status_code == 503
+        finally:
+            app.dependency_overrides.clear()
+
 
 class TestApiKeyValidationAndFailClosed:
+    def test_well_formed_fake_keys_are_capped_before_pbkdf2(self):
+        """Made-up keys with a valid shape must stop reaching PBKDF2 past the per-address cap."""
+        db = MagicMock()
+        db.table.return_value.select.return_value.eq.return_value.execute.return_value.data = []
+
+        app.dependency_overrides[get_db] = lambda: db
+        try:
+            with patch("api.auth.hash_api_key", return_value="hash") as mock_hash:
+                statuses = [
+                    client.get(
+                        "/api/alerts", headers={"X-Api-Key": f"csim_{i:064x}"}
+                    ).status_code
+                    for i in range(62)
+                ]
+            assert statuses == [401] * 60 + [429] * 2
+            assert mock_hash.call_count == 60
+        finally:
+            app.dependency_overrides.clear()
+
     def test_malformed_api_keys_fast_rejected_without_pbkdf2(self):
         """Malformed X-Api-Key headers must never invoke hash_api_key (CPU DoS guard)."""
         db = MagicMock()

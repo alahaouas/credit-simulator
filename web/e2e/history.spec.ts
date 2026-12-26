@@ -273,11 +273,22 @@ test.describe('history clone (A2)', () => {
     await page.goto('/history')
     await expect(page.locator('ul li').first()).toContainText('Brussels apartment')
 
+    // Left over from a previously viewed simulation: must not show up on this one.
+    await page.evaluate((result) => {
+      window.sessionStorage.setItem('simulator_all_prefs', JSON.stringify({ results: { balanced: result } }))
+      window.sessionStorage.setItem('simulator_heatmap', JSON.stringify({ cells: [] }))
+    }, MOCK_RESULT)
+
     await page.locator('ul li').first().getByRole('button', { name: 'View' }).click()
 
     await page.waitForURL(/\/results$/)
     await expect(page.getByText('€1,407.70')).toBeVisible()
     await expect(page.getByText('3.45%')).toBeVisible()
+    const stale = await page.evaluate(() => [
+      window.sessionStorage.getItem('simulator_all_prefs'),
+      window.sessionStorage.getItem('simulator_heatmap'),
+    ])
+    expect(stale).toEqual([null, null])
   })
 })
 
