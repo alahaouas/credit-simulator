@@ -78,6 +78,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev,web]"
 
+      # Audits the project's dependencies only, dev included. A plain `pip-audit` also
+      # checks the runner's own pip and setuptools, and pip-audit's dependencies.
+      # When this goes red: docs/dependency-audit-gate.md.
+      - name: Audit Python dependencies (pip-audit)
+        run: |
+          pip install --quiet --target "$RUNNER_TEMP/audit-deps" ".[dev,web]"
+          pipx run --spec pip-audit==2.10.1 pip-audit --progress-spinner off --path "$RUNNER_TEMP/audit-deps"
+
       - name: Lint (ruff)
         run: ruff check src/ tests/ api/
 
@@ -145,6 +153,9 @@ jobs:
 
   e2e:
     name: Web — Playwright E2E
+    # Builds the site again instead of reusing the `web` job's build, on purpose: waiting
+    # for that job took longer than the build it saved (143 s against 104 s on average
+    # for the whole run, measured on #285).
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest

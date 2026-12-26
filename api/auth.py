@@ -46,6 +46,9 @@ AuthRejected = _AuthRejected
 _TOKEN_REJECTED_STATUSES = frozenset({400, 401, 403, 404})
 
 _API_KEY_SALT = b"credit-simulator/api-key/v1"
+# Keys are 256 random bits, so a fast keyed hash would be as safe. PBKDF2 stays because
+# CodeQL (py/weak-sensitive-data-hashing) flags anything faster; its CPU cost is bounded
+# by limit_api_key_attempts.
 _API_KEY_ITERATIONS = 600_000
 # Generated keys are API_KEY_PREFIX ("csim_") + 64 lowercase hex chars (32 random bytes).
 _API_KEY_RE = re.compile(rf"^{re.escape(API_KEY_PREFIX)}[0-9a-f]{{64}}$")
