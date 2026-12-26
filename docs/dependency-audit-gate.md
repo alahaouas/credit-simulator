@@ -1,5 +1,8 @@
 # Dependency audit gate
 
+Two gates: `npm audit` for `web/`, described first, and [`pip-audit`](#the-python-gate) for
+Python.
+
 The `Web — lint + typecheck + build` job runs, before lint:
 
 ```
@@ -59,6 +62,24 @@ Instead:
 
 `npm audit --package-lock-only` works without `node_modules`, which is useful in a fresh
 worktree.
+
+## The Python gate
+
+The `Python — ruff + pytest` job runs `pip-audit` on the dependencies of `.[dev,web]`,
+installed in a directory of their own. Auditing the job's environment instead would also
+check the runner's `pip` and `setuptools`: the first version did, and failed on three
+`setuptools` advisories that had nothing to do with this project.
+
+**It blocks on any advisory.** Unlike `npm audit`, `pip-audit` has no severity threshold,
+so it can go red on a PR that did not touch the dependencies. When it does:
+
+1. A fixed version exists: raise the lower bound in `pyproject.toml`. Python versions are
+   not locked, so for a transitive package a re-run may be enough once the package that
+   pins it has a new release.
+2. No fix yet, or the vulnerable code is not used here: add `--ignore-vuln <ID>` to the
+   step, with a comment giving the reason, and remove it once a fix is out.
+
+The `pip-audit` version is pinned, so that a release of the tool cannot turn the job red.
 
 ## Related
 

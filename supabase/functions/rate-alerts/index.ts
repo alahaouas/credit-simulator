@@ -21,14 +21,11 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.121.0'
+import { createRateAlertsHandler, type ActiveRateAlert } from './handler.ts'
 import {
-  COOLDOWN_TOLERANCE_MS,
   formatMicrosAsPercent,
-  isWithinCooldown,
   parseBoeCsvLatest,
-  parseFractionToMicros,
   parsePercentToMicros,
-  timingSafeEqualStr,
 } from './logic.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -148,94 +145,34 @@ async function sendEmail(
 // Handler
 // ---------------------------------------------------------------------------
 
-Deno.serve(async (req: Request) => {
-  // Fail closed: if CRON_SECRET isn't configured, reject every request
-  // rather than silently allowing unauthenticated invocations through.
-  const providedSecret = req.headers.get('x-cron-secret') ?? ''
-  if (!CRON_SECRET || !timingSafeEqualStr(providedSecret, CRON_SECRET)) {
-    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' },
-    })
-  }
+const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
 
-  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
-
-  const { data: alerts, error } = await supabase
-    .from('rate_alerts')
-    .select('id, user_id, country, target_rate, last_notified_at')
-    .eq('active', true)
-
-  if (error) {
-    console.error('Failed to query rate_alerts:', error.message)
-    return new Response(JSON.stringify({ error: 'Internal server error' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    })
-  }
-
-  if (!alerts || alerts.length === 0) {
-    return new Response(JSON.stringify({ triggered: 0, checked: 0 }), {
-      headers: { 'Content-Type': 'application/json' },
-    })
-  }
-
-  // Fetch each unique country's rate once
-  const countries = [...new Set(alerts.map((a: { country: string }) => a.country))]
-  const rates: Record<string, number | null> = {}
-  for (const country of countries) {
-    rates[country] = await fetchRate(country)
-  }
-
-  const nowMs = Date.now()
-  const emailCache = new Map<string, string | null>()
-
-  let triggered = 0
-  for (const alert of alerts) {
-    try {
-      // Respect notification cooldown so a triggered alert does not spam daily.
-      if (isWithinCooldown(alert.last_notified_at, nowMs, ALERT_COOLDOWN_DAYS, COOLDOWN_TOLERANCE_MS)) {
-        continue
-      }
-
-      const currentMicros = rates[alert.country]
-      if (currentMicros === null || currentMicros === undefined) continue
-
-      const targetMicros = parseFractionToMicros(String(alert.target_rate))
-      if (targetMicros === null) {
-        console.error(`Invalid target_rate for alert ${alert.id}: ${alert.target_rate}`)
-        continue
-      }
-      if (currentMicros > targetMicros) continue
-
-      let email = emailCache.get(alert.user_id)
-      if (email === undefined) {
-        const { data: { user } } = await supabase.auth.admin.getUserById(alert.user_id)
-        email = user?.email ?? null
-        emailCache.set(alert.user_id, email)
-      }
-      if (!email) continue
-
-      const sent = await sendEmail(email, alert.country, targetMicros, currentMicros)
-      // No email, no cooldown: the alert must still fire once Resend is configured.
-      if (!sent) continue
-
-      const { error: updateError } = await supabase
-        .from('rate_alerts')
-        .update({ last_notified_at: new Date(nowMs).toISOString() })
-        .eq('id', alert.id)
-      if (updateError) {
-        console.error(`Failed to update last_notified_at for alert ${alert.id}:`, updateError.message)
-      }
-
-      triggered++
-    } catch (err) {
-      // Isolate failures per-alert so one bad send doesn't abort the batch.
-      console.error(`Failed to process alert ${alert.id}:`, err)
-    }
-  }
-
-  return new Response(JSON.stringify({ triggered, checked: alerts.length }), {
-    headers: { 'Content-Type': 'application/json' },
-  })
+const handler = createRateAlertsHandler({
+  cronSecret: CRON_SECRET,
+  cooldownDays: ALERT_COOLDOWN_DAYS,
+  fetchRate,
+  sendEmail,
+  async listActiveAlerts() {
+    const { data, error } = await supabase
+      .from('rate_alerts')
+      .select('id, user_id, country, target_rate, last_notified_at')
+      .eq('active', true)
+    return { data: (data as ActiveRateAlert[] | null) ?? null, error }
+  },
+  async getUserEmail(userId: string) {
+    const { data: { user }, error } = await supabase.auth.admin.getUserById(userId)
+    // Thrown, not returned as null: the handler logs it and does not cache the user
+    // as having no email.
+    if (error) throw error
+    return user?.email ?? null
+  },
+  async markNotified(alertId: string, notifiedAtIso: string) {
+    const { error } = await supabase
+      .from('rate_alerts')
+      .update({ last_notified_at: notifiedAtIso })
+      .eq('id', alertId)
+    return error
+  },
 })
+
+Deno.serve(handler)
