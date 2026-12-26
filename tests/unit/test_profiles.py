@@ -253,3 +253,38 @@ class TestLtvTierInvariants:
             assert effective > ZERO, (
                 f"{code}: effective rate {effective} <= 0 at ltv_max={tier.ltv_max}"
             )
+
+
+class TestRateBoundsAndClamping:
+    def test_set_annual_rate_rejects_negative_and_percentage_values(self):
+        store = SessionProfileStore()
+        with pytest.raises(ValueError, match=r"\[0, 1\)"):
+            store.set_annual_rate("BE", "average", Decimal("-0.01"), manual=True)
+        with pytest.raises(ValueError, match=r"\[0, 1\)"):
+            store.set_annual_rate("BE", "average", Decimal("3.5"), manual=True)
+
+    def test_set_insurance_rate_rejects_negative_and_percentage_values(self):
+        store = SessionProfileStore()
+        with pytest.raises(ValueError, match=r"\[0, 1\)"):
+            store.set_insurance_rate("BE", "average", Decimal("-0.001"))
+        with pytest.raises(ValueError, match=r"\[0, 1\)"):
+            store.set_insurance_rate("BE", "average", Decimal("1.0"))
+
+    def test_country_profile_rate_for_ltv_clamps_at_zero(self):
+        from credit_simulator.profiles import CountryProfile, LtvRateTier
+
+        p = CountryProfile(
+            code="XX",
+            currency="EUR",
+            annual_rate_average=Decimal("0.0010"),
+            annual_rate_best=Decimal("0.0010"),
+            insurance_rate_average=Decimal("0.0010"),
+            insurance_rate_best=Decimal("0.0010"),
+            purchase_tax_rate=Decimal("0.05"),
+            taxes_financeable=True,
+            min_down_payment_ratio=Decimal("0.10"),
+            max_debt_ratio=Decimal("0.35"),
+            max_loan_duration_months=300,
+            ltv_rate_tiers=(LtvRateTier(Decimal("0.80"), Decimal("-0.0050")),),
+        )
+        assert p.rate_for_ltv(Decimal("0.70"), "average") == Decimal("0")

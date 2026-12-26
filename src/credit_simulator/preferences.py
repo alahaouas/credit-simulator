@@ -39,6 +39,14 @@ _DECIMAL_FIELDS = (
 _INT_FIELDS = ("max_loan_duration_months", "fixed_loan_duration_months")
 
 
+def _ensure_prefs_dir() -> None:
+    """Create _PREFS_DIR with owner-only permissions on POSIX systems."""
+    _PREFS_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name != "nt":
+        with contextlib.suppress(OSError):
+            os.chmod(_PREFS_DIR, 0o700)
+
+
 def _atomic_write_json(data: dict) -> None:
     """Write *data* to _PREFS_FILE atomically (temp file + rename).
 
@@ -48,6 +56,9 @@ def _atomic_write_json(data: dict) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2)
+        if os.name != "nt":
+            with contextlib.suppress(OSError):
+                os.chmod(tmp_path, 0o600)
         os.replace(tmp_path, _PREFS_FILE)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -71,7 +82,7 @@ def load() -> dict:
 
 def save(inputs: UserInputs, store: SessionProfileStore) -> None:
     """Persist inputs and profile store overrides to disk."""
-    _PREFS_DIR.mkdir(parents=True, exist_ok=True)
+    _ensure_prefs_dir()
 
     inp: dict[str, Any] = {}
     for field in _STR_FIELDS:
@@ -107,7 +118,7 @@ def save_overrides_only(store: SessionProfileStore) -> None:
     Used by the `rates` CLI subcommand to refresh country rates outside of an
     interactive simulator session.
     """
-    _PREFS_DIR.mkdir(parents=True, exist_ok=True)
+    _ensure_prefs_dir()
     existing = load()
 
     profile_overrides: dict[str, dict[str, Any]] = {}

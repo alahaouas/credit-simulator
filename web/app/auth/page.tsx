@@ -8,6 +8,15 @@ import { useI18n } from '@/lib/i18n'
 import { DarkModeToggle } from '@/components/DarkModeToggle'
 import { LocaleToggle } from '@/components/LocaleToggle'
 
+const RESEND_COOLDOWN_SECONDS = 30
+
+function safeNextParam(raw: string | null): string | null {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) {
+    return null
+  }
+  return raw
+}
+
 function AuthPageInner() {
   const { t } = useI18n()
   const searchParams = useSearchParams()
@@ -15,6 +24,7 @@ function AuthPageInner() {
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [cooldown, setCooldown] = useState(0)
 
   useEffect(() => {
     if (searchParams.get('error') === 'callback_failed') {
@@ -22,19 +32,41 @@ function AuthPageInner() {
     }
   }, [searchParams, t])
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const timer = setTimeout(() => setCooldown(c => Math.max(0, c - 1)), 1000)
+    return () => clearTimeout(timer)
+  }, [cooldown])
+
+  function buildRedirectUrl(): string {
+    const nextPath = safeNextParam(searchParams.get('next'))
+    const base = `${location.origin}/auth/callback`
+    return nextPath ? `${base}?next=${encodeURIComponent(nextPath)}` : base
+  }
+
+  async function sendLink() {
     setError(null)
     setLoading(true)
     try {
-      const { error } = await signInWithMagicLink(email, `${location.origin}/auth/callback`)
-      if (error) setError(error.message)
-      else setSubmitted(true)
+      const { error } = await signInWithMagicLink(email, buildRedirectUrl())
+      if (error) {
+        const isRateLimit =
+          error.status === 429 || /rate limit|too many/i.test(error.message ?? '')
+        setError(isRateLimit ? t('auth.rate_limited') : t('auth.send_error'))
+      } else {
+        setSubmitted(true)
+        setCooldown(RESEND_COOLDOWN_SECONDS)
+      }
     } catch {
       setError(t('auth.timeout_error'))
     } finally {
       setLoading(false)
     }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    await sendLink()
   }
 
   if (submitted) {
@@ -45,12 +77,23 @@ function AuthPageInner() {
           <LocaleToggle />
         </div>
         <p className="text-lg">{t('auth.check_inbox')}</p>
-        <Link
-          href="/"
-          className="rounded-lg bg-black text-white dark:bg-white dark:text-black px-6 py-3 text-sm font-medium hover:bg-gray-800 dark:hover:bg-gray-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-black dark:focus-visible:ring-white dark:focus-visible:ring-offset-gray-900"
-        >
-          {t('nav.home')}
-        </Link>
+        {error && <p className="text-red-500 text-sm">{error}</p>}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={sendLink}
+            disabled={loading || cooldown > 0}
+            className="rounded-lg border dark:border-gray-700 px-5 py-3 text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-gray-400 dark:focus-visible:ring-offset-gray-900"
+          >
+            {cooldown > 0 ? `${t('auth.resend_wait')} (${cooldown}s)` : t('auth.resend')}
+          </button>
+          <Link
+            href="/"
+            className="rounded-lg bg-black text-white dark:bg-white dark:text-black px-6 py-3 text-sm font-medium hover:bg-gray-800 dark:hover:bg-gray-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-black dark:focus-visible:ring-white dark:focus-visible:ring-offset-gray-900"
+          >
+            {t('nav.home')}
+          </Link>
+        </div>
       </main>
     )
   }

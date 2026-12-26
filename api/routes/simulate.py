@@ -90,7 +90,7 @@ def run_simulate(
     response: dict = {"result": to_json_safe(result)}
 
     if req.include_sweet_spot:
-        sweet_spot = analyze_sweet_spot(params)
+        sweet_spot = analyze_sweet_spot(params, duration_months=result.loan_duration_months)
         response["sweet_spot"] = to_json_safe(sweet_spot)
     else:
         response["sweet_spot"] = None

@@ -193,6 +193,7 @@ def resolve(inputs: UserInputs, store: SessionProfileStore) -> ResolvedParams:
         )
     else:
         min_down_payment = total_acquisition_cost * min_down_payment_ratio
+    min_down_payment = min_down_payment.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     return ResolvedParams(
         country=country,

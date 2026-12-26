@@ -233,3 +233,13 @@ class TestOpportunityCostRateResolution:
         from credit_simulator.config import SWEET_SPOT_OPPORTUNITY_COST_RATE
         params = resolve(_base_inputs(opportunity_cost_rate=None), _store())
         assert params.opportunity_cost_rate == SWEET_SPOT_OPPORTUNITY_COST_RATE
+
+    def test_min_down_payment_is_quantized_to_cents(self):
+        params = resolve(
+            _base_inputs(
+                property_price=Decimal("333333.33"),
+                min_down_payment_ratio=Decimal("0.15"),
+            ),
+            _store(),
+        )
+        assert params.min_down_payment == params.min_down_payment.quantize(Decimal("0.01"))
