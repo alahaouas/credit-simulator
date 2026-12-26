@@ -16,7 +16,7 @@ from credit_simulator.resolver import InfeasibleError, UserInputs, check_feasibi
 from ..auth import optional_user
 from ..db import get_db
 from ..limiter import limiter
-from ..models import SimulateRequest
+from ..models import HeatmapResponse, SimulateAllResponse, SimulateRequest, SimulateResponse
 from ..serializers import to_json_safe
 
 router = APIRouter()
@@ -54,7 +54,7 @@ def _build_user_inputs(
     )
 
 
-@router.post("/simulate", summary="Run a credit simulation")
+@router.post("/simulate", response_model=SimulateResponse, summary="Run a credit simulation")
 @limiter.limit("20/minute")
 def run_simulate(
     request: Request,
@@ -122,7 +122,7 @@ def run_simulate(
     return response
 
 
-@router.post("/simulate/all", summary="Run all optimization preferences in one call")
+@router.post("/simulate/all", response_model=SimulateAllResponse, summary="Run all optimization preferences in one call")
 @limiter.limit("10/minute")
 def run_simulate_all(
     request: Request,
@@ -160,7 +160,7 @@ def run_simulate_all(
     return {"results": results}
 
 
-@router.post("/simulate/heatmap", summary="Build a 2D heatmap grid for the optimizer search space")
+@router.post("/simulate/heatmap", response_model=HeatmapResponse, summary="Build a 2D heatmap grid for the optimizer search space")
 @limiter.limit("10/minute")
 def run_heatmap(
     request: Request,

@@ -10,6 +10,7 @@ from credit_simulator.fetcher import FetchError, fetch_rate
 from credit_simulator.profiles import SUPPORTED_COUNTRIES, get_profile
 
 from ..limiter import limiter
+from ..models import CountryProfileResponse, ProfilesListResponse, RefreshRateResponse
 
 router = APIRouter()
 
@@ -45,13 +46,13 @@ def _profile_to_dict(profile) -> dict:
     }
 
 
-@router.get("/profiles", summary="List all country profiles")
+@router.get("/profiles", response_model=ProfilesListResponse, summary="List all country profiles")
 def list_profiles() -> dict:
     profiles = {code: _profile_to_dict(get_profile(code)) for code in sorted(SUPPORTED_COUNTRIES)}
     return {"profiles": profiles}
 
 
-@router.get("/profiles/{country}", summary="Get a single country profile")
+@router.get("/profiles/{country}", response_model=CountryProfileResponse, summary="Get a single country profile")
 def get_country_profile(country: str) -> dict:
     try:
         profile = get_profile(country.upper())
@@ -60,7 +61,7 @@ def get_country_profile(country: str) -> dict:
     return _profile_to_dict(profile)
 
 
-@router.post("/profiles/{country}/refresh", summary="Fetch the latest live mortgage rate for a country")
+@router.post("/profiles/{country}/refresh", response_model=RefreshRateResponse, summary="Fetch the latest live mortgage rate for a country")
 @limiter.limit("5/minute")
 def refresh_country_rate(request: Request, country: str) -> dict:
     """Fetch the current average annual rate from the relevant online source.

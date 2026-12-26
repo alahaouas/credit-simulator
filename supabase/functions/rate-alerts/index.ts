@@ -21,6 +21,15 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.121.0'
+import {
+  COOLDOWN_TOLERANCE_MS,
+  formatMicrosAsPercent,
+  isWithinCooldown,
+  parseBoeCsvLatest,
+  parseFractionToMicros,
+  parsePercentToMicros,
+  timingSafeEqualStr,
+} from './logic.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -30,51 +39,8 @@ const RESEND_FROM = Deno.env.get('RESEND_FROM') ?? 'alerts@creditsimulator.app'
 const CRON_SECRET = Deno.env.get('CRON_SECRET') ?? ''
 const ALERT_COOLDOWN_DAYS = Math.max(1, Number.parseInt(Deno.env.get('ALERT_COOLDOWN_DAYS') ?? '7', 10) || 7)
 const FETCH_TIMEOUT_MS = 10_000
-// Runs are a day apart but never to the second: without slack, a run that starts
-// slightly early would skip an alert whose cooldown is about to end for another day.
-const COOLDOWN_TOLERANCE_MS = 60 * 60 * 1000
 
 const ECB_COUNTRIES = new Set(['FR', 'DE', 'ES', 'IT', 'PT'])
-
-/** Constant-time string equality check over UTF-8 bytes. */
-function timingSafeEqualStr(a: string, b: string): boolean {
-  const enc = new TextEncoder()
-  const bufA = enc.encode(a)
-  const bufB = enc.encode(b)
-  const len = Math.max(bufA.length, bufB.length)
-  let diff = bufA.length ^ bufB.length
-  for (let i = 0; i < len; i++) {
-    diff |= (bufA[i] ?? 0) ^ (bufB[i] ?? 0)
-  }
-  return diff === 0
-}
-
-/**
- * Parse a decimal-fraction rate string (e.g. "0.035") into integer micro-units
- * (1e6 = 100%, 35_000 = 3.5%) to avoid IEEE-754 threshold drift.
- */
-function parseFractionToMicros(raw: string): number | null {
-  const trimmed = raw.trim()
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) return null
-  const [whole, frac = ''] = trimmed.split('.')
-  const padded = (frac + '000000').slice(0, 6)
-  const val = Number(whole) * 1_000_000 + Number(padded)
-  return Number.isSafeInteger(val) ? val : null
-}
-
-/** Parse a percentage string (e.g. "3.52") into integer micro-units (35_200). */
-function parsePercentToMicros(raw: string): number | null {
-  const trimmed = raw.trim()
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) return null
-  const [whole, frac = ''] = trimmed.split('.')
-  const padded = (frac + '0000').slice(0, 4)
-  const val = Number(whole) * 10_000 + Number(padded)
-  return Number.isSafeInteger(val) ? val : null
-}
-
-function formatMicrosAsPercent(micros: number): string {
-  return (micros / 10_000).toFixed(2)
-}
 
 // ---------------------------------------------------------------------------
 // Rate fetchers (mirrors Python fetcher.py logic)
@@ -104,23 +70,7 @@ async function fetchBoeRate(): Promise<number> {
     '?csv.x=yes&Datefrom=01/Jan/2024&Dateto=now&SeriesCodes=IUMTLMV&CSVF=TT&UsingCodes=Y'
   const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
   if (!res.ok) throw new Error(`BoE API error ${res.status}`)
-  const text = await res.text()
-  const lines = text.trim().split('\n')
-  if (lines.length < 2) throw new Error('No BoE data returned')
-  const header = lines[0].split(',').map((h: string) => h.trim())
-  const rateCol = header.indexOf('IUMTLMV')
-  if (rateCol < 0) throw new Error('IUMTLMV column not found in BoE CSV')
-  let lastValue: string | null = null
-  for (let i = 1; i < lines.length; i++) {
-    const parts = lines[i].split(',')
-    if (parts.length > rateCol && parts[rateCol].trim()) {
-      lastValue = parts[rateCol].trim()
-    }
-  }
-  if (!lastValue) throw new Error('No rate data in BoE response')
-  const micros = parsePercentToMicros(lastValue)
-  if (micros === null) throw new Error('Invalid BoE rate value')
-  return micros
+  return parseBoeCsvLatest(await res.text())
 }
 
 async function fetchFredRate(): Promise<number> {
@@ -237,7 +187,6 @@ Deno.serve(async (req: Request) => {
     rates[country] = await fetchRate(country)
   }
 
-  const cooldownMs = ALERT_COOLDOWN_DAYS * 24 * 60 * 60 * 1000 - COOLDOWN_TOLERANCE_MS
   const nowMs = Date.now()
   const emailCache = new Map<string, string | null>()
 
@@ -245,11 +194,8 @@ Deno.serve(async (req: Request) => {
   for (const alert of alerts) {
     try {
       // Respect notification cooldown so a triggered alert does not spam daily.
-      if (alert.last_notified_at) {
-        const lastMs = Date.parse(alert.last_notified_at)
-        if (Number.isFinite(lastMs) && nowMs - lastMs < cooldownMs) {
-          continue
-        }
+      if (isWithinCooldown(alert.last_notified_at, nowMs, ALERT_COOLDOWN_DAYS, COOLDOWN_TOLERANCE_MS)) {
+        continue
       }
 
       const currentMicros = rates[alert.country]

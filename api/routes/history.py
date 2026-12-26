@@ -10,7 +10,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import require_user
 from ..db import get_db
-from ..models import SimulationMetaUpdate
+from ..models import (
+    SimulationDetailResponse,
+    SimulationListResponse,
+    SimulationMetaUpdate,
+    SimulationStatsResponse,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -36,7 +41,7 @@ def _to_int(value: object) -> int:
         return 0
 
 
-@router.get("/simulations/stats", summary="Aggregate stats for the authenticated user's simulations")
+@router.get("/simulations/stats", response_model=SimulationStatsResponse, summary="Aggregate stats for the authenticated user's simulations")
 def simulation_stats(
     user_id: str = Depends(require_user),
     db=Depends(get_db),
@@ -82,7 +87,7 @@ def simulation_stats(
     }
 
 
-@router.get("/simulations", summary="List saved simulations")
+@router.get("/simulations", response_model=SimulationListResponse, summary="List saved simulations")
 def list_simulations(
     user_id: str = Depends(require_user),
     db=Depends(get_db),
@@ -125,7 +130,7 @@ def list_simulations(
     return {"items": rows, "next_cursor": next_cursor}
 
 
-@router.get("/simulations/{sim_id}", summary="Get a saved simulation")
+@router.get("/simulations/{sim_id}", response_model=SimulationDetailResponse, summary="Get a saved simulation")
 def get_simulation(
     sim_id: str,
     user_id: str = Depends(require_user),
@@ -145,7 +150,7 @@ def get_simulation(
     return resp.data[0]
 
 
-@router.patch("/simulations/{sim_id}", summary="Rename or re-tag a saved simulation")
+@router.patch("/simulations/{sim_id}", response_model=SimulationDetailResponse, summary="Rename or re-tag a saved simulation")
 def update_simulation_meta(
     sim_id: str,
     meta: SimulationMetaUpdate,

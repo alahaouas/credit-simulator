@@ -6,12 +6,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from ..auth import require_user
 from ..constants import DEFAULT_USER_PREFERENCES
 from ..db import get_db
-from ..models import UserPreferencesModel
+from ..models import UserPreferencesModel, UserPreferencesResponse
 
 router = APIRouter()
 
 
-@router.get("/preferences", summary="Get user preferences")
+@router.get("/preferences", response_model=UserPreferencesResponse, summary="Get user preferences")
 def get_preferences(
     user_id: str = Depends(require_user),
     db=Depends(get_db),
@@ -30,7 +30,7 @@ def get_preferences(
     return dict(DEFAULT_USER_PREFERENCES)
 
 
-@router.put("/preferences", summary="Update user preferences")
+@router.put("/preferences", response_model=UserPreferencesResponse, summary="Update user preferences")
 def update_preferences(
     body: UserPreferencesModel,
     user_id: str = Depends(require_user),
