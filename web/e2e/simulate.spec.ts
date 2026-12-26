@@ -459,4 +459,104 @@ test('results sweet-spot table renders real backend shape with ISO currency and 
   // France purchase-tax breakdown matches 7.50% (€22,500.00 on €300k)
   await expect(page.getByText('7.50%')).toBeVisible()
   await expect(page.getByText('€22,500.00').first()).toBeVisible()
+
+  // Computed plan insights (APR, LTV, DTI) and sweet-spot summary cards & badges
+  await expect(page.getByText('Effective APR')).toBeVisible()
+  await expect(page.getByText('3.87%')).toBeVisible()
+  await expect(page.getByText('LTV ratio')).toBeVisible()
+  await expect(page.getByText('89.6%')).toBeVisible()
+  await expect(page.getByText('Debt-to-income (DTI)')).toBeVisible()
+  await expect(page.getByText('Marginal saving / 1k')).toBeVisible()
+  await expect(page.getByText('€520.00')).toBeVisible()
+  await expect(page.getByText('Rate floor')).toBeVisible()
+})
+
+test('saved preferences hydrate /simulate and control currency code display on /results', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      'credit_simulator_prefs',
+      JSON.stringify({
+        default_country: 'FR',
+        default_optimization_preference: 'minimize_total_cost',
+        currency_display: 'code',
+      }),
+    )
+  })
+  await page.route(/\/api\/profiles\/FR$/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        code: 'FR',
+        currency: 'EUR',
+        annual_rate_average: '0.0350',
+        annual_rate_best: '0.0290',
+        insurance_rate_average: '0.0030',
+        insurance_rate_best: '0.0010',
+        purchase_tax_rate: '0.075',
+        taxes_financeable: false,
+        min_down_payment_ratio: '0.00',
+        max_debt_ratio: '0.35',
+        max_loan_duration_months: 300,
+        last_updated_date: '',
+        ltv_rate_tiers: [],
+      }),
+    })
+  })
+  await page.route(/\/api\/simulate/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ...MOCK_RESPONSE,
+        result: { ...MOCK_RESPONSE.result, currency: 'EUR' },
+      }),
+    })
+  })
+
+  await page.goto('/simulate')
+  await expect(page.locator('#country')).toHaveValue('FR')
+  await expect(page.locator('#optimization_preference')).toHaveValue('minimize_total_cost')
+
+  await page.locator('#property_price').fill('300000')
+  await page.locator('#monthly_net_income').fill('4000')
+  await page.locator('#available_savings').fill('80000')
+  await page.locator('form button[type=submit]').click()
+  await page.waitForURL(/\/results$/)
+
+  await expect(page.getByText('EUR 1,407.70')).toBeVisible()
+})
+
+test('advanced constraints in SimulatorForm are sent in simulate request', async ({ page }) => {
+  let capturedBody: Record<string, unknown> | null = null
+  await page.route(/\/api\/simulate/, async (route) => {
+    capturedBody = await route.request().postDataJSON()
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(MOCK_RESPONSE),
+    })
+  })
+
+  await page.goto('/simulate')
+  await page.locator('#property_price').fill('300000')
+  await page.locator('#monthly_net_income').fill('4000')
+  await page.locator('#available_savings').fill('80000')
+
+  await page.getByText('Advanced constraints & options').click()
+  await page.locator('#purchase_taxes').fill('20000')
+  await page.locator('#fixed_loan_duration_months').fill('240')
+  await page.locator('#max_monthly_payment').fill('1500')
+  await page.locator('#preferred_down_payment').fill('50000')
+  await page.locator('#opportunity_cost_rate_pct').fill('4')
+
+  await page.locator('form button[type=submit]').click()
+  await page.waitForURL(/\/results$/)
+
+  const body = capturedBody as Record<string, unknown> | null
+  expect(body?.purchase_taxes).toBe('20000')
+  expect(body?.fixed_loan_duration_months).toBe(240)
+  expect(body?.max_monthly_payment).toBe('1500')
+  expect(body?.preferred_down_payment).toBe('50000')
+  expect(body?.opportunity_cost_rate).toBe('0.04')
 })

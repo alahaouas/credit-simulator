@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase'
 import { useI18n } from '@/lib/i18n'
 import { LocaleToggle } from '@/components/LocaleToggle'
 import { DarkModeToggle } from '@/components/DarkModeToggle'
+import { SignOutButton } from '@/components/SignOutButton'
 
 export default function Home() {
   const { t } = useI18n()
@@ -63,6 +64,8 @@ export default function Home() {
           <Link href="/settings" className="hover:text-gray-800 dark:hover:text-gray-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 rounded">
             {t('nav.settings')}
           </Link>
+          <span>·</span>
+          <SignOutButton onSignedOut={() => setUser(null)} />
         </div>
       )}
 
