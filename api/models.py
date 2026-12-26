@@ -349,6 +349,7 @@ class SimulationSummaryResponse(BaseModel):
     result: dict
     name: str | None = None
     tags: list[str] | None = None
+    share_token: str | None = None
 
 
 class SimulationListResponse(BaseModel):
@@ -361,7 +362,6 @@ class SimulationDetailResponse(SimulationSummaryResponse):
 
     user_id: str
     schedule: list[dict] | None = None
-    share_token: str | None = None
     share_token_expires_at: str | None = None
 
 

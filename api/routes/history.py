@@ -16,6 +16,7 @@ from ..models import (
     SimulationMetaUpdate,
     SimulationStatsResponse,
 )
+from .share import active_share_token
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -140,7 +141,7 @@ def list_simulations(
     safe = re.sub(r"[^\w\s-]", "", search.strip()) if search else None
     query = (
         db.table("simulations")
-        .select("id,created_at,inputs,result,name,tags")
+        .select("id,created_at,inputs,result,name,tags,share_token,share_token_expires_at")
         .eq("user_id", user_id)
     )
     if safe:
@@ -156,7 +157,8 @@ def list_simulations(
         rows = rows[:limit]
     else:
         next_cursor = None
-    return {"items": rows, "next_cursor": next_cursor}
+    items = [{**row, "share_token": active_share_token(row)} for row in rows]
+    return {"items": items, "next_cursor": next_cursor}
 
 
 @router.get("/simulations/{sim_id}", response_model=SimulationDetailResponse, summary="Get a saved simulation")
@@ -201,7 +203,8 @@ def update_simulation_meta(
     )
     if not resp.data:
         raise HTTPException(status_code=404, detail="Simulation not found")
-    return resp.data[0]
+    row = resp.data[0]
+    return {**row, "share_token": active_share_token(row)}
 
 
 @router.delete("/simulations/{sim_id}", status_code=204, summary="Delete a saved simulation")
