@@ -28,3 +28,7 @@ A request with `X-Forwarded-For` and neither of the settings above is **rejected
 - The limiter first keyed on the TCP peer. Behind Render's load balancer that was the balancer itself, so **all users shared one bucket**.
 - A proxy-secret scheme followed (#256): the Next.js middleware forwarded the visitor's address to Render with a shared secret.
 - It was removed when the API moved into the same Vercel project as the web app. The API now reads Vercel's own header directly.
+
+## Python 3.16 compatibility (`slowapi`)
+
+`slowapi` `0.1.10` (latest on PyPI as of 2026-12-27) still calls `asyncio.iscoroutinefunction`, which is deprecated in Python 3.15 and scheduled for removal in Python 3.16. CI runs Python 3.11 and Vercel runs Python 3.12, so production is unaffected today. Before upgrading the runtime past Python 3.15, either bump `slowapi` once an upstream release switches to `inspect.iscoroutinefunction`, or replace the `@limiter.limit` decorator directly with `limits` (which `api/limiter.py` already uses for `limit_api_key_attempts`).
