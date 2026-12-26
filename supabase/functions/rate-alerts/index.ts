@@ -265,10 +265,13 @@ Deno.serve(async (req: Request) => {
       if (!email) continue
 
       await sendEmail(email, alert.country, targetMicros, currentMicros)
-      await supabase
+      const { error: updateError } = await supabase
         .from('rate_alerts')
         .update({ last_notified_at: new Date().toISOString() })
         .eq('id', alert.id)
+      if (updateError) {
+        console.error(`Failed to update last_notified_at for alert ${alert.id}:`, updateError.message)
+      }
 
       triggered++
     } catch (err) {

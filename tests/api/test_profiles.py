@@ -132,6 +132,29 @@ class TestRefreshRate:
         assert r1.json() == r2.json()
         assert mock_get.call_count == 1
 
+    def test_failed_refresh_for_other_country_does_not_evict_cached_country(self):
+        """A failed refresh for DE must not evict FR's valid TTL-cached rate."""
+        _fetch_rate.cache_clear()
+        ecb_json = {
+            "dataSets": [{"series": {"0:0:0:0:0:0:0:0:0:0:0": {"observations": {"0": [3.45, 0]}}}}]
+        }
+        mock_resp = MagicMock()
+        mock_resp.json.return_value = ecb_json
+        mock_resp.raise_for_status = MagicMock()
+        with patch("credit_simulator.fetcher.requests.get", return_value=mock_resp):
+            r_fr = client.post("/api/profiles/FR/refresh")
+        assert r_fr.status_code == 200
+
+        with patch("credit_simulator.fetcher.requests.get") as mock_get:
+            mock_get.side_effect = requests.RequestException("DE upstream failure")
+            r_de = client.post("/api/profiles/DE/refresh")
+            assert r_de.status_code == 422
+            # FR must still serve from TTL cache without hitting upstream again
+            r_fr_cached = client.post("/api/profiles/FR/refresh")
+            assert r_fr_cached.status_code == 200
+            assert r_fr_cached.json() == r_fr.json()
+            assert mock_get.call_count == 1
+
 
 # ---------------------------------------------------------------------------
 # C5 — GET/POST/DELETE /api/alerts
@@ -221,6 +244,15 @@ class TestCreateAlert:
             headers={"Authorization": BEARER},
         )
         assert resp.status_code == 422
+
+    def test_tiny_rate_formatted_without_scientific_notation(self, mock_db):
+        resp = client.post(
+            "/api/alerts",
+            json={"country": "FR", "target_rate": "0.0000001"},
+            headers={"Authorization": BEARER},
+        )
+        assert resp.status_code == 201
+        assert resp.json()["target_rate"] == "0.0000001"
 
     def test_per_user_cap_returns_422(self):
         from api.routes.alerts import MAX_ALERTS_PER_USER

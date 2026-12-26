@@ -39,7 +39,10 @@ class RateAlertCreate(BaseModel):
             raise ValueError(
                 "target_rate must be a decimal fraction between 0 and 1 (e.g. 0.035 for 3.5%)"
             )
-        return str(d)
+        # Fixed-point formatting avoids scientific notation (e.g. "1E-7") so
+        # downstream string parsers like the rate-alerts Edge Function always
+        # receive plain decimal digits.
+        return format(d, "f")
 
 
 @router.get("/alerts", summary="List the user's rate alerts")

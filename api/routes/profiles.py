@@ -19,6 +19,11 @@ _RATE_REFRESH_TTL_SECONDS = 900.0
 _rate_cache: dict[str, tuple[float, Decimal]] = {}
 
 
+def clear_rate_cache() -> None:
+    """Clear the per-country refresh TTL cache (used in tests)."""
+    _rate_cache.clear()
+
+
 def _profile_to_dict(profile) -> dict:
     return {
         "code": profile.code,
@@ -66,10 +71,6 @@ def refresh_country_rate(request: Request, country: str) -> dict:
     code = country.upper()
     if code not in SUPPORTED_COUNTRIES:
         raise HTTPException(status_code=404, detail=f"Unsupported country '{code}'.")
-
-    # If callers/tests explicitly cleared fetch_rate's cache, honour that reset.
-    if fetch_rate.cache_info().currsize == 0:
-        _rate_cache.clear()
 
     now = time.monotonic()
     cached = _rate_cache.get(code)
