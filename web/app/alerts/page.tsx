@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase'
+import { createClient, withAuthTimeout } from '@/lib/supabase'
 import { listAlerts, createAlert, deleteAlert, RateAlert, ApiError } from '@/lib/api'
-import { COUNTRIES } from '@/lib/constants'
+import { COUNTRIES, LIVE_RATE_COUNTRIES } from '@/lib/constants'
 import { useI18n } from '@/lib/i18n'
 import { DarkModeToggle } from '@/components/DarkModeToggle'
 import { LocaleToggle } from '@/components/LocaleToggle'
@@ -18,10 +18,12 @@ export default function AlertsPage() {
   const [accessToken, setAccessToken] = useState<string | null>(null)
   const [alerts, setAlerts] = useState<RateAlert[]>([])
   const [loading, setLoading] = useState(true)
-  const [country, setCountry] = useState<string>(COUNTRIES[0])
+  const [country, setCountry] = useState<string>(LIVE_RATE_COUNTRIES[0])
   const [targetRatePct, setTargetRatePct] = useState('')
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -29,17 +31,29 @@ export default function AlertsPage() {
       setLoading(false)
       return
     }
+    let cancelled = false
     const supabase = createClient()
-    supabase.auth.getSession().then(({ data }) => {
-      const token = data.session?.access_token ?? null
-      setAccessToken(token)
-      if (!token) { setLoading(false); return }
-      return listAlerts(token)
-        .then(res => setAlerts(res.alerts))
-        .catch(() => {})
-        .finally(() => setLoading(false))
-    })
-  }, [])
+    withAuthTimeout(supabase.auth.getSession())
+      .then(({ data }) => {
+        if (cancelled) return
+        const token = data.session?.access_token ?? null
+        setAccessToken(token)
+        if (!token) { setLoading(false); return }
+        return listAlerts(token)
+          .then(res => { if (!cancelled) setAlerts(res.alerts) })
+          .catch(err => {
+            if (!cancelled) setLoadError(err instanceof ApiError ? err.message : t('alerts.load_error'))
+          })
+          .finally(() => { if (!cancelled) setLoading(false) })
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadError(t('auth.timeout_error'))
+          setLoading(false)
+        }
+      })
+    return () => { cancelled = true }
+  }, [t])
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault()
@@ -66,12 +80,13 @@ export default function AlertsPage() {
   async function handleDelete(id: string) {
     if (!window.confirm(t('alerts.confirm_delete') || 'Are you sure you want to delete this alert?')) return
     if (!accessToken) return
+    setActionError(null)
     setDeletingId(id)
     try {
       await deleteAlert(id, accessToken)
       setAlerts(prev => prev.filter(a => a.id !== id))
-    } catch {
-      // ignore
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : t('alerts.delete_error'))
     } finally {
       setDeletingId(null)
     }
@@ -111,7 +126,14 @@ export default function AlertsPage() {
                   onChange={e => setCountry(e.target.value)}
                   className={selectClass}
                 >
-                  {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
+                  {COUNTRIES.map(c => {
+                    const supported = LIVE_RATE_COUNTRIES.includes(c)
+                    return (
+                      <option key={c} value={c} disabled={!supported}>
+                        {supported ? c : `${c} (${t('rates.no_source')})`}
+                      </option>
+                    )
+                  })}
                 </select>
               </div>
               <div className="flex flex-col gap-1">
@@ -146,6 +168,8 @@ export default function AlertsPage() {
               </button>
             </form>
             {createError && <p className="text-red-500 text-sm mb-4">{createError}</p>}
+            {loadError && <p role="alert" className="text-red-500 text-sm mb-4">{loadError}</p>}
+            {actionError && <p role="alert" className="text-red-500 text-sm mb-4">{actionError}</p>}
 
             <p className="text-xs text-gray-400 dark:text-gray-500 mb-6">{t('alerts.cron_note')}</p>
 

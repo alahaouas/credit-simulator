@@ -326,6 +326,7 @@ export interface CountryProfile {
   max_debt_ratio: string
   max_loan_duration_months: number
   last_updated_date: string
+  has_live_source: boolean
   ltv_rate_tiers: LtvRateTier[]
 }
 

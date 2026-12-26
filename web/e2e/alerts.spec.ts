@@ -53,4 +53,23 @@ test('alerts page lists existing alerts', async ({ page }) => {
   await page.goto('/alerts')
 
   await expect(page.getByText('FR — 3.00%')).toBeVisible()
+  // Default selected country is a live-source country (FR), while BE is disabled
+  await expect(page.locator('#country')).toHaveValue('FR')
+  await expect(page.locator('#country option[value="BE"]')).toBeDisabled()
+})
+
+test('alerts page surfaces load errors instead of failing silently', async ({ page }) => {
+  await injectSession(page)
+  await mockSupabaseAuth(page)
+  await page.route('**/api/alerts', async (route) => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ detail: 'Database unavailable' }),
+    })
+  })
+
+  await page.goto('/alerts')
+
+  await expect(page.getByRole('alert')).toContainText('Database unavailable')
 })

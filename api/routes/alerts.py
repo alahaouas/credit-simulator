@@ -6,6 +6,8 @@ from decimal import Decimal, InvalidOperation
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, field_validator
 
+from credit_simulator.fetcher import has_live_source
+
 from ..auth import require_user
 from ..constants import SUPPORTED_COUNTRIES
 from ..db import require_db
@@ -27,6 +29,8 @@ class RateAlertCreate(BaseModel):
         s = str(v).upper()
         if s not in SUPPORTED_COUNTRIES:
             raise ValueError(f"unsupported country '{v}'; must be one of {sorted(SUPPORTED_COUNTRIES)}")
+        if not has_live_source(s):
+            raise ValueError(f"rate alerts are not available for '{s}' because it has no live rate source")
         return s
 
     @field_validator("target_rate", mode="before")

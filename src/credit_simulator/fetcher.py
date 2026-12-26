@@ -18,6 +18,14 @@ from .config import FETCH_TIMEOUT_SECONDS as _TIMEOUT
 # use the manually maintained static rate in profiles.py instead.
 _ECB_COUNTRIES = frozenset({"FR", "DE", "ES", "IT", "PT"})
 
+# All country codes that have an online live-rate source (ECB / BoE / FRED).
+LIVE_RATE_COUNTRIES = _ECB_COUNTRIES | frozenset({"GB", "US"})
+
+
+def has_live_source(country: str) -> bool:
+    """Return True if *country* has a configured online rate fetcher."""
+    return country.upper() in LIVE_RATE_COUNTRIES
+
 # ECB Data Portal endpoint template
 # Series: MIR.M.{CC}.B.A2C.F.R.A.2250.EUR.N
 # monthly · country · new business · housing loans · annualised agreed rate · households · EUR
