@@ -1,4 +1,3 @@
-
 // All monetary/rate values are decimal strings to preserve precision.
 
 export interface SimulateRequest {
@@ -119,65 +118,66 @@ export interface HeatmapResponse {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  status: number
+
+  constructor(status: number, message: string) {
     super(message)
+    this.status = status
     this.name = 'ApiError'
   }
 }
 
-export async function simulate(
-  body: SimulateRequest,
+const API_TIMEOUT_MS = 30_000
+
+interface ApiFetchOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  body?: unknown
   accessToken?: string
+  expectNoContent?: boolean
+}
+
+async function apiFetch<T>(path: string, opts: ApiFetchOptions = {}): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+  if (opts.accessToken) headers['Authorization'] = `Bearer ${opts.accessToken}`
+
+  const res = await fetch(path, {
+    method: opts.method ?? 'GET',
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+      ? AbortSignal.timeout(API_TIMEOUT_MS)
+      : undefined,
+  })
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }))
+    throw new ApiError(res.status, err.detail ?? res.statusText)
+  }
+
+  if (opts.expectNoContent || res.status === 204) {
+    return undefined as T
+  }
+
+  return res.json() as Promise<T>
+}
+
+export function simulate(
+  body: SimulateRequest,
+  accessToken?: string,
 ): Promise<SimulateResponse> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`
-
-  const res = await fetch(`/api/simulate`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  })
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-
-  return res.json() as Promise<SimulateResponse>
+  return apiFetch<SimulateResponse>('/api/simulate', { method: 'POST', body, accessToken })
 }
 
-export async function simulateHeatmap(body: SimulateRequest): Promise<HeatmapResponse> {
-  const res = await fetch(`/api/simulate/heatmap`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json() as Promise<HeatmapResponse>
+export function simulateHeatmap(body: SimulateRequest): Promise<HeatmapResponse> {
+  return apiFetch<HeatmapResponse>('/api/simulate/heatmap', { method: 'POST', body })
 }
 
-export async function simulateAll(
+export function simulateAll(
   body: SimulateRequest,
-  accessToken?: string
+  accessToken?: string,
 ): Promise<SimulateAllResponse> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`
-
-  const res = await fetch(`/api/simulate/all`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  })
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-
-  return res.json() as Promise<SimulateAllResponse>
+  return apiFetch<SimulateAllResponse>('/api/simulate/all', { method: 'POST', body, accessToken })
 }
 
 export interface SavedSimulation {
@@ -194,7 +194,7 @@ export interface SimulationsPage {
   next_cursor: string | null
 }
 
-export async function listSimulations(
+export function listSimulations(
   accessToken: string,
   params?: { search?: string; cursor?: string; limit?: number },
 ): Promise<SimulationsPage> {
@@ -203,100 +203,68 @@ export async function listSimulations(
   if (params?.cursor) qs.set('cursor', params.cursor)
   if (params?.limit) qs.set('limit', String(params.limit))
   const qStr = qs.toString()
-  const res = await fetch(`/api/simulations${qStr ? `?${qStr}` : ''}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json()
+  return apiFetch<SimulationsPage>(`/api/simulations${qStr ? `?${qStr}` : ''}`, { accessToken })
 }
 
-export async function updateSimulationMeta(
+export function updateSimulationMeta(
   id: string,
   meta: { name?: string | null; tags?: string[] },
-  accessToken: string
-) {
-  const res = await fetch(`/api/simulations/${encodeURIComponent(id)}`, {
+  accessToken: string,
+): Promise<SavedSimulation> {
+  return apiFetch<SavedSimulation>(`/api/simulations/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify(meta),
+    body: meta,
+    accessToken,
   })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json() as Promise<SavedSimulation>
 }
 
-export async function getSimulation(id: string, accessToken: string) {
-  const res = await fetch(`/api/simulations/${encodeURIComponent(id)}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json() as Promise<{
-    id: string
-    created_at: string
-    name?: string | null
-    inputs: SimulateRequest
-    result: OptimizedResult
-    schedule?: AmortizationRow[] | null
-  }>
+export function getSimulation(
+  id: string,
+  accessToken: string,
+): Promise<{
+  id: string
+  created_at: string
+  name?: string | null
+  inputs: SimulateRequest
+  result: OptimizedResult
+  schedule?: AmortizationRow[] | null
+}> {
+  return apiFetch(`/api/simulations/${encodeURIComponent(id)}`, { accessToken })
 }
 
-export async function deleteSimulation(id: string, accessToken: string) {
-  const res = await fetch(`/api/simulations/${encodeURIComponent(id)}`, {
+export function deleteSimulation(id: string, accessToken: string): Promise<void> {
+  return apiFetch<void>(`/api/simulations/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    headers: { Authorization: `Bearer ${accessToken}` },
+    accessToken,
+    expectNoContent: true,
   })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
 }
 
 // --- Share tokens (A5) ---
 
 export async function generateShareToken(id: string, accessToken: string): Promise<string> {
-  const res = await fetch(`/api/simulations/${encodeURIComponent(id)}/share`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  const data = await res.json()
-  return data.share_token as string
+  const data = await apiFetch<{ share_token: string }>(
+    `/api/simulations/${encodeURIComponent(id)}/share`,
+    { method: 'POST', accessToken },
+  )
+  return data.share_token
 }
 
-export async function revokeShareToken(id: string, accessToken: string): Promise<void> {
-  const res = await fetch(`/api/simulations/${encodeURIComponent(id)}/share`, {
+export function revokeShareToken(id: string, accessToken: string): Promise<void> {
+  return apiFetch<void>(`/api/simulations/${encodeURIComponent(id)}/share`, {
     method: 'DELETE',
-    headers: { Authorization: `Bearer ${accessToken}` },
+    accessToken,
+    expectNoContent: true,
   })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
 }
 
-export async function getSharedSimulation(token: string): Promise<{
+export function getSharedSimulation(token: string): Promise<{
   id: string
   created_at: string
   name?: string | null
   result: OptimizedResult
 }> {
-  const res = await fetch(`/api/share/${encodeURIComponent(token)}`)
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json()
+  return apiFetch(`/api/share/${encodeURIComponent(token)}`)
 }
 
 // --- Simulation stats (E4) ---
@@ -309,15 +277,8 @@ export interface SimulationStats {
   avg_down_payment: string | null
 }
 
-export async function getSimulationStats(accessToken: string): Promise<SimulationStats> {
-  const res = await fetch(`/api/simulations/stats`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json() as Promise<SimulationStats>
+export function getSimulationStats(accessToken: string): Promise<SimulationStats> {
+  return apiFetch<SimulationStats>('/api/simulations/stats', { accessToken })
 }
 
 // --- User preferences (E1) ---
@@ -328,31 +289,19 @@ export interface UserPreferences {
   currency_display: 'symbol' | 'code'
 }
 
-export async function getPreferences(accessToken: string): Promise<UserPreferences> {
-  const res = await fetch(`/api/preferences`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json() as Promise<UserPreferences>
+export function getPreferences(accessToken: string): Promise<UserPreferences> {
+  return apiFetch<UserPreferences>('/api/preferences', { accessToken })
 }
 
-export async function updatePreferences(
+export function updatePreferences(
   prefs: Partial<UserPreferences>,
-  accessToken: string
+  accessToken: string,
 ): Promise<UserPreferences> {
-  const res = await fetch(`/api/preferences`, {
+  return apiFetch<UserPreferences>('/api/preferences', {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify(prefs),
+    body: prefs,
+    accessToken,
   })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json() as Promise<UserPreferences>
 }
 
 // --- Country profiles (C1) ---
@@ -382,33 +331,18 @@ export interface ProfilesResponse {
   profiles: Record<string, CountryProfile>
 }
 
-export async function listProfiles(): Promise<ProfilesResponse> {
-  const res = await fetch(`/api/profiles`)
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json() as Promise<ProfilesResponse>
+export function listProfiles(): Promise<ProfilesResponse> {
+  return apiFetch<ProfilesResponse>('/api/profiles')
 }
 
-export async function getProfile(country: string): Promise<CountryProfile> {
-  const res = await fetch(`/api/profiles/${encodeURIComponent(country)}`)
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json() as Promise<CountryProfile>
+export function getProfile(country: string): Promise<CountryProfile> {
+  return apiFetch<CountryProfile>(`/api/profiles/${encodeURIComponent(country)}`)
 }
 
-export async function refreshRate(
+export function refreshRate(
   country: string,
 ): Promise<{ country: string; annual_rate_average: string }> {
-  const res = await fetch(`/api/profiles/${encodeURIComponent(country)}/refresh`, { method: 'POST' })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json()
+  return apiFetch(`/api/profiles/${encodeURIComponent(country)}/refresh`, { method: 'POST' })
 }
 
 // --- Rate alerts (C5) ---
@@ -422,43 +356,28 @@ export interface RateAlert {
   last_notified_at: string | null
 }
 
-export async function listAlerts(accessToken: string): Promise<{ alerts: RateAlert[] }> {
-  const res = await fetch(`/api/alerts`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json()
+export function listAlerts(accessToken: string): Promise<{ alerts: RateAlert[] }> {
+  return apiFetch<{ alerts: RateAlert[] }>('/api/alerts', { accessToken })
 }
 
-export async function createAlert(
+export function createAlert(
   country: string,
   target_rate: string,
   accessToken: string,
 ): Promise<RateAlert> {
-  const res = await fetch(`/api/alerts`, {
+  return apiFetch<RateAlert>('/api/alerts', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({ country, target_rate }),
+    body: { country, target_rate },
+    accessToken,
   })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json()
 }
 
-export async function deleteAlert(id: string, accessToken: string): Promise<void> {
-  const res = await fetch(`/api/alerts/${encodeURIComponent(id)}`, {
+export function deleteAlert(id: string, accessToken: string): Promise<void> {
+  return apiFetch<void>(`/api/alerts/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    headers: { Authorization: `Bearer ${accessToken}` },
+    accessToken,
+    expectNoContent: true,
   })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
 }
 
 // --- API keys (E3) ---
@@ -475,37 +394,22 @@ export interface CreatedApiKey extends ApiKey {
   key: string
 }
 
-export async function listApiKeys(accessToken: string): Promise<ApiKey[]> {
-  const res = await fetch(`/api/keys`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json() as Promise<ApiKey[]>
+export function listApiKeys(accessToken: string): Promise<ApiKey[]> {
+  return apiFetch<ApiKey[]>('/api/keys', { accessToken })
 }
 
-export async function createApiKey(name: string, accessToken: string): Promise<CreatedApiKey> {
-  const res = await fetch(`/api/keys`, {
+export function createApiKey(name: string, accessToken: string): Promise<CreatedApiKey> {
+  return apiFetch<CreatedApiKey>('/api/keys', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({ name }),
+    body: { name },
+    accessToken,
   })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
-  return res.json() as Promise<CreatedApiKey>
 }
 
-export async function deleteApiKey(id: string, accessToken: string): Promise<void> {
-  const res = await fetch(`/api/keys/${encodeURIComponent(id)}`, {
+export function deleteApiKey(id: string, accessToken: string): Promise<void> {
+  return apiFetch<void>(`/api/keys/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    headers: { Authorization: `Bearer ${accessToken}` },
+    accessToken,
+    expectNoContent: true,
   })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new ApiError(res.status, err.detail ?? res.statusText)
-  }
 }
