@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..auth import require_user
-from ..db import get_db
+from ..db import require_db
 from ..limiter import limiter
 from ..models import SharedSimulationResponse, ShareTokenResponse
 
@@ -25,10 +25,8 @@ SHARE_TOKEN_TTL = timedelta(days=30)
 def generate_share_token(
     sim_id: str,
     user_id: str = Depends(require_user),
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> dict:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     check = (
         db.table("simulations")
         .select("id,share_token,share_token_expires_at")
@@ -40,10 +38,9 @@ def generate_share_token(
         raise HTTPException(status_code=404, detail="Simulation not found")
 
     row = check.data[0]
-    existing = row.get("share_token")
-    expires_at = row.get("share_token_expires_at")
-    if existing and (expires_at is None or _parse_iso(expires_at) > datetime.now(UTC)):
-        return {"share_token": existing, "expires_at": expires_at}
+    existing = active_share_token(row)
+    if existing:
+        return {"share_token": existing, "expires_at": row.get("share_token_expires_at")}
 
     token = secrets.token_urlsafe(32)
     new_expiry = (datetime.now(UTC) + SHARE_TOKEN_TTL).isoformat()
@@ -64,14 +61,21 @@ def _parse_iso(value: str) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
+def active_share_token(row: dict) -> str | None:
+    """Return the row's share token, or None when it has none or it has expired."""
+    token = row.get("share_token")
+    expires_at = row.get("share_token_expires_at")
+    if token and (expires_at is None or _parse_iso(expires_at) > datetime.now(UTC)):
+        return token
+    return None
+
+
 @router.delete("/simulations/{sim_id}/share", status_code=204, summary="Revoke a share token")
 def revoke_share_token(
     sim_id: str,
     user_id: str = Depends(require_user),
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> None:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     resp = (
         db.table("simulations")
         .update({"share_token": None, "share_token_expires_at": None})
@@ -88,10 +92,8 @@ def revoke_share_token(
 def get_shared_simulation(
     request: Request,
     token: str,
-    db=Depends(get_db),
+    db=Depends(require_db),
 ) -> dict:
-    if db is None:
-        raise HTTPException(status_code=503, detail="Database unavailable")
     resp = (
         db.table("simulations")
         .select("id,created_at,name,result,share_token_expires_at")
