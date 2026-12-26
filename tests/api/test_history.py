@@ -318,3 +318,60 @@ class TestSimulationStats:
                 assert field in data, f"missing field: {field}"
         finally:
             app.dependency_overrides.clear()
+
+    def test_stats_uses_postgres_rpc_when_available(self):
+        db = make_db_mock(rows=[])
+        db.rpc.return_value.execute.return_value.data = [{
+            "total_count": 3,
+            "avg_monthly_installment": "1420.50",
+            "avg_loan_duration_months": 240,
+            "total_principal": "750000.00",
+            "avg_down_payment": "65000.00",
+        }]
+        app.dependency_overrides[get_db] = lambda: db
+        try:
+            resp = client.get("/api/simulations/stats", headers={"Authorization": BEARER})
+            assert resp.status_code == 200
+            assert resp.json() == {
+                "total_count": 3,
+                "avg_monthly_installment": "1420.50",
+                "avg_loan_duration_months": 240,
+                "total_principal": "750000.00",
+                "avg_down_payment": "65000.00",
+            }
+            # Table scan must NOT run when RPC succeeds
+            db.table.assert_not_called()
+        finally:
+            app.dependency_overrides.clear()
+
+    def test_stats_rpc_zero_count_returns_null_averages(self):
+        db = make_db_mock(rows=[])
+        db.rpc.return_value.execute.return_value.data = [{
+            "total_count": 0,
+            "avg_monthly_installment": None,
+            "avg_loan_duration_months": None,
+            "total_principal": None,
+            "avg_down_payment": None,
+        }]
+        app.dependency_overrides[get_db] = lambda: db
+        try:
+            resp = client.get("/api/simulations/stats", headers={"Authorization": BEARER})
+            assert resp.status_code == 200
+            assert resp.json()["total_count"] == 0
+            assert resp.json()["avg_monthly_installment"] is None
+            db.table.assert_not_called()
+        finally:
+            app.dependency_overrides.clear()
+
+    def test_stats_falls_back_to_python_when_rpc_errors(self, caplog):
+        db = make_db_mock(rows=[_SIM_WITH_RESULT])
+        db.rpc.return_value.execute.side_effect = RuntimeError("function not deployed yet")
+        app.dependency_overrides[get_db] = lambda: db
+        try:
+            resp = client.get("/api/simulations/stats", headers={"Authorization": BEARER})
+            assert resp.status_code == 200
+            assert resp.json()["total_count"] == 1
+            assert resp.json()["total_principal"] == "268800.00"
+            assert "RPC unavailable" in caplog.text
+        finally:
+            app.dependency_overrides.clear()
