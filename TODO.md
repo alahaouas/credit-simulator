@@ -14,16 +14,64 @@ These need access to a dashboard, or a check on the live site. No pull request c
 - [x] **Restore the Supabase project** `dqfdjtrcxobhwdnxmorh`. Done on 2026-12-27: the live API reads from it again.
 - [x] **Reinstall Upstash Redis and redeploy.** Done on 2026-12-27: free plan, Frankfurt, database `credit-simulator-ratelimit`.
 
-### Deployments
+### Move to Neon
 
-- [ ] **Re-enable and run "Deploy to Supabase"** (GitHub → Actions). It is disabled and last ran on 2026-09-10. Until it runs, the rate-alert fixes and the migration `010_simulation_stats_rpc.sql` are not live.
-- [ ] **Allow `/auth/callback**` in Supabase** (Auth → URL Configuration → Redirect URLs), needed before any page links to `/auth?next=...`. See [`docs/supabase-setup.md`](docs/supabase-setup.md).
+The site leaves Supabase for Neon. All the code is on the branch `neon-migration`; what is left is configuration. **Never write any of these values in the repository, an issue or a chat:** the repository is public.
+
+**A. Prepare**
+
+- [x] Neon project created (Frankfurt, Postgres 18), GitHub secret `DATABASE_URL_DIRECT` set, tables created.
+- [ ] **Create a mailbox for the site**, not a personal one, for example `no-reply@` your domain. Note its outgoing server (SMTP) and its password.
+
+**B. Test on a preview**
+
+- [ ] **Neon:** create a branch named `dev` from the main one. Do it before production has users: a branch copies the data.
+- [ ] **Create two passwords.** Run this once for each, in PowerShell. They have no special character, so they can go in a connection string as they are.
+
+  ```powershell
+  [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+  ```
+
+- [ ] **Neon → SQL Editor, branch `dev`:** set them.
+
+  ```sql
+  alter role credit_api with login password 'FIRST_PASSWORD';
+  alter role credit_web with login password 'SECOND_PASSWORD';
+  ```
+
+- [ ] **Vercel → Settings → Environment Variables:** add these for **Preview** only, limited to the branch `neon-migration`.
+
+  | Name | Value |
+  |---|---|
+  | `DATABASE_URL` | Neon → Connect, branch `dev`, connection pooling **on**. Replace the user with `credit_api` and the password with the first one. |
+  | `DATABASE_URL_WEB` | The same string, with `credit_web` and the second password. |
+  | `BETTER_AUTH_SECRET` | A third value from the PowerShell command. |
+  | `SMTP_HOST` | Outgoing server of the mailbox. |
+  | `SMTP_PORT` | Only if it is not 465. |
+  | `SMTP_USER` | Usually the full address of the mailbox. |
+  | `SMTP_PASSWORD` | Password of the mailbox. |
+  | `EMAIL_FROM` | `Credit Simulator <no-reply@example.com>`, with the address of the mailbox. |
+  | `CRON_SECRET` | A fourth value from the PowerShell command. |
+
+- [ ] **Deploy `neon-migration` again**, because Vercel applies variables to new deployments only. Then test on the preview: sign in from the email, run a simulation, find it in the history, share it, sign out.
+
+**C. Switch production** (the order and the details are in phase 5 of [`docs/neon-migration-plan.md`](docs/neon-migration-plan.md))
+
+- [ ] **Neon → SQL Editor, main branch:** set two **new** passwords for `credit_api` and `credit_web`, as in B.
+- [ ] **Vercel:** add the same variables for **Production**, with the strings of the main branch, a new `BETTER_AUTH_SECRET` and a new `CRON_SECRET`. Keep the `SUPABASE_*` ones: going back needs them.
+- [ ] **GitHub → Settings → Secrets and variables → Actions:** add the secret `CRON_SECRET`, with the value given to production.
+- [ ] **Move the data**, then merge `neon-migration` into `main`. Everyone has to sign in again.
+- [ ] **GitHub → Actions → Rate alerts:** run it by hand and check that it succeeds.
+
+**D. After two weeks without a problem**
+
+- [ ] Delete the `SUPABASE_*` and `NEXT_PUBLIC_SUPABASE_*` variables in Vercel, and the `SUPABASE_*` secrets in GitHub.
+- [ ] Delete the Supabase project. **This cannot be undone.**
 
 ### Checks on the live site
 
 - [ ] **History:** sign in, run a simulation from the form, and check that it appears in `/history`.
 - [ ] **Share links:** share that simulation, reload `/history`, and check that the link and its Revoke button are still there.
-- [ ] **Rate alerts:** after the Supabase deploy, read the `rate-alerts` function's logs after its next daily run (09:00 UTC).
 - [ ] **Dependabot:** on the next patch or minor pull request, check that the auto-merge workflow runs and that GitHub accepts the merge.
 
 ### Decisions
