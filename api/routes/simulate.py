@@ -115,10 +115,15 @@ def run_simulate(
                 result=response["result"],
                 schedule=response["schedule"],
             )
-        except Exception:
+        except Exception as exc:
             # The simulation itself succeeded — don't discard an already-computed
-            # result just because persisting the history row failed.
-            logger.exception("Failed to save simulation history for user %s", user_id)
+            # result just because persisting the history row failed. Log the type
+            # only so database errors cannot leak the host or role.
+            logger.warning(
+                "Failed to save simulation history for user %s: %s",
+                user_id,
+                type(exc).__name__,
+            )
 
     return response
 

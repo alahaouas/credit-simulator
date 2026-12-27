@@ -330,6 +330,14 @@ class TestThroughTheApi:
         assert [row["id"] for row in first["items"] + second["items"]] == ids[::-1]
         assert second["next_cursor"] is None
 
+    def test_values_the_database_refuses_are_a_422(self, client, repo, alice):
+        url = f"/api/simulations/{save(repo, alice)}"
+        assert client.patch(url, json={"name": "a\u0000b"}).status_code == 422
+        assert client.get("/api/share/a%00b").status_code == 422
+        params = {"cursor": "9999-12-31T23:59:59-23:59"}
+        assert client.get("/api/simulations", params=params).status_code == 422
+        assert client.get("/api/simulations", params={"cursor": "2026-W01-1"}).status_code == 200
+
     def test_api_key_signs_in(self, client):
         key = client.post("/api/keys", json={"name": "ci"}).json()["key"]
         with_key = TestClient(app, headers={"X-Api-Key": key})
