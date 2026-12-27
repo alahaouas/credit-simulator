@@ -162,6 +162,15 @@ class TestFinancialConsistency:
         expected = (principal / price).quantize(Decimal("0.0001"))
         assert ltv == expected
 
+    def test_sweet_spot_duration_matches_optimized_result(self):
+        resp = client.post(
+            "/api/simulate",
+            json={**BASE, "optimization_preference": "minimize_monthly_payment", "include_sweet_spot": True},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["sweet_spot"]["duration_months"] == body["result"]["loan_duration_months"]
+
     def test_sweet_spot_milestones_match_typed_schema(self):
         resp = client.post("/api/simulate", json={**BASE, "include_sweet_spot": True})
         assert resp.status_code == 200

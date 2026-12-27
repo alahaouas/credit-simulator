@@ -80,6 +80,10 @@ const TRANSLATIONS = {
     'auth.check_inbox': 'Check your inbox for the sign-in link.',
     'auth.callback_failed': 'Sign-in link is invalid or has expired. Please request a new one.',
     'auth.timeout_error': 'The request took too long. Please try again.',
+    'auth.send_error': 'Could not send the sign-in link. Please check your email address and try again.',
+    'auth.rate_limited': 'Too many sign-in attempts. Please wait a moment and try again.',
+    'auth.resend': 'Resend link',
+    'auth.resend_wait': 'Resend in',
     // Simulate page
     'simulate.title': 'Run a simulation',
     'simulate.subtitle': 'Enter your financial details to find the optimal loan plan.',
@@ -316,6 +320,7 @@ const TRANSLATIONS = {
     'rates.refresh': 'Refresh',
     'rates.refreshing': 'Refreshing…',
     'rates.no_source': 'Manual',
+    'rates.live_source': 'Live (on demand)',
     'rates.refresh_error': 'Failed',
     // Custom profile overrides (C4)
     'profile.customize': 'Customize profile',
@@ -346,6 +351,8 @@ const TRANSLATIONS = {
     'alerts.never': 'Never',
     'alerts.cron_note': 'Rates are checked daily at 09:00 UTC.',
     'alerts.signin_required': 'Sign in to manage rate alerts.',
+    'alerts.load_error': 'Could not load your rate alerts. Please try again.',
+    'alerts.delete_error': 'Could not delete the alert. Please try again.',
     // Navigation additions
     'nav.rates': 'Rates',
     'nav.alerts': 'Rate alerts',
@@ -470,6 +477,10 @@ const TRANSLATIONS = {
     'auth.check_inbox': 'Vérifiez votre boîte mail pour le lien de connexion.',
     'auth.callback_failed': 'Le lien de connexion est invalide ou a expiré. Veuillez en demander un nouveau.',
     'auth.timeout_error': 'La requête a pris trop de temps. Veuillez réessayer.',
+    'auth.send_error': "Impossible d'envoyer le lien de connexion. Vérifiez votre adresse e-mail et réessayez.",
+    'auth.rate_limited': 'Trop de tentatives de connexion. Veuillez patienter un instant et réessayer.',
+    'auth.resend': 'Renvoyer le lien',
+    'auth.resend_wait': 'Renvoyer dans',
     // Simulate page
     'simulate.title': 'Lancer une simulation',
     'simulate.subtitle': 'Saisissez vos détails financiers pour trouver le plan de prêt optimal.',
@@ -706,6 +717,7 @@ const TRANSLATIONS = {
     'rates.refresh': 'Actualiser',
     'rates.refreshing': 'Actualisation…',
     'rates.no_source': 'Manuel',
+    'rates.live_source': 'En direct (à la demande)',
     'rates.refresh_error': 'Échec',
     // Custom profile overrides (C4)
     'profile.customize': 'Personnaliser le profil',
@@ -736,6 +748,8 @@ const TRANSLATIONS = {
     'alerts.never': 'Jamais',
     'alerts.cron_note': 'Les taux sont vérifiés quotidiennement à 09:00 UTC.',
     'alerts.signin_required': 'Connectez-vous pour gérer les alertes de taux.',
+    'alerts.load_error': 'Impossible de charger vos alertes de taux. Veuillez réessayer.',
+    'alerts.delete_error': "Impossible de supprimer l'alerte. Veuillez réessayer.",
     // Navigation additions
     'nav.rates': 'Taux',
     'nav.alerts': 'Alertes de taux',

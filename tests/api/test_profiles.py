@@ -41,14 +41,17 @@ class TestListProfiles:
         assert set(body["profiles"].keys()) == {"BE", "FR", "DE", "ES", "IT", "PT", "GB", "US"}
 
     def test_profile_has_required_fields(self):
-        profile = client.get("/api/profiles").json()["profiles"]["BE"]
+        profiles = client.get("/api/profiles").json()["profiles"]
+        profile = profiles["BE"]
         for field in (
             "code", "currency", "annual_rate_average", "annual_rate_best",
             "insurance_rate_average", "insurance_rate_best", "purchase_tax_rate",
             "taxes_financeable", "min_down_payment_ratio", "max_debt_ratio",
-            "max_loan_duration_months", "ltv_rate_tiers",
+            "max_loan_duration_months", "has_live_source", "ltv_rate_tiers",
         ):
             assert field in profile, f"missing field: {field}"
+        assert profile["has_live_source"] is False
+        assert profiles["FR"]["has_live_source"] is True
 
     def test_rate_fields_are_strings(self):
         profile = client.get("/api/profiles").json()["profiles"]["FR"]
@@ -217,6 +220,14 @@ class TestCreateAlert:
         resp = client.post(
             "/api/alerts",
             json={"country": "ZZ", "target_rate": "0.030"},
+            headers={"Authorization": BEARER},
+        )
+        assert resp.status_code == 422
+
+    def test_country_without_live_source_returns_422(self, mock_db):
+        resp = client.post(
+            "/api/alerts",
+            json={"country": "BE", "target_rate": "0.030"},
             headers={"Authorization": BEARER},
         )
         assert resp.status_code == 422

@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException, Request
 
-from credit_simulator.fetcher import FetchError, fetch_rate
+from credit_simulator.fetcher import FetchError, fetch_rate, has_live_source
 from credit_simulator.profiles import SUPPORTED_COUNTRIES, get_profile
 
 from ..limiter import limiter
@@ -39,6 +39,7 @@ def _profile_to_dict(profile) -> dict:
         "max_debt_ratio": str(profile.max_debt_ratio),
         "max_loan_duration_months": profile.max_loan_duration_months,
         "last_updated_date": profile.last_updated_date,
+        "has_live_source": has_live_source(profile.code),
         "ltv_rate_tiers": [
             {"ltv_max": str(t.ltv_max), "rate_delta": str(t.rate_delta)}
             for t in profile.ltv_rate_tiers

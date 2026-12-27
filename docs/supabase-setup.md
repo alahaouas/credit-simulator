@@ -45,8 +45,12 @@ This creates the `simulations` table with RLS enabled and the ownership policy.
    - Local dev: `http://localhost:3000`
    - Production: the project’s own Vercel domain, from Vercel → Settings → Domains (`credit-simulator.vercel.app` belongs to a different account — do not copy it)
 3. Add to **Redirect URLs**:
-   - `http://localhost:3000/auth/callback`
-   - `https://<your-vercel-domain>/auth/callback`
+   - `http://localhost:3000/auth/callback**`
+   - `https://<your-vercel-domain>/auth/callback**`
+
+   The `**` is needed for links that return to a page after signing in
+   (`/auth/callback?next=/history`): without it, Supabase ignores the address and falls
+   back to the Site URL.
 
 ---
 

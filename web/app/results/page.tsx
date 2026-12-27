@@ -35,8 +35,16 @@ function fmt(val: string | number, currency = '', display: CurrencyDisplay = DEF
 }
 
 function csvField(value: string | number): string {
-  const s = String(value)
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  let s = String(value)
+  // Plain negative numbers are data, not formulas: quoting would turn them into text.
+  if (/^[=+\-@\t\r]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) {
+    s = `'${s}`
+  }
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+function sanitizeFilenameToken(raw: string): string {
+  return raw.replace(/[^A-Za-z0-9_-]/g, '') || 'schedule'
 }
 
 function exportScheduleToCsv(rows: SimulateResponse['schedule'], currency: string) {
@@ -54,7 +62,7 @@ function exportScheduleToCsv(rows: SimulateResponse['schedule'], currency: strin
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `amortization_${currency}.csv`
+  a.download = `amortization_${sanitizeFilenameToken(currency)}.csv`
   a.click()
   URL.revokeObjectURL(url)
 }
