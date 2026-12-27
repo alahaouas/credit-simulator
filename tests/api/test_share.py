@@ -25,7 +25,7 @@ class TestGenerateShareToken:
     def test_no_auth_returns_401(self):
         assert client.post(f"/api/simulations/{SIM_ID}/share").status_code == 401
 
-    def test_without_supabase_returns_503(self):
+    def test_without_database_returns_503(self):
         resp = client.post(f"/api/simulations/{SIM_ID}/share", headers={"Authorization": BEARER})
         assert resp.status_code == 503
 
@@ -60,7 +60,7 @@ class TestRevokeShareToken:
     def test_no_auth_returns_401(self):
         assert client.delete(f"/api/simulations/{SIM_ID}/share").status_code == 401
 
-    def test_without_supabase_returns_503(self):
+    def test_without_database_returns_503(self):
         resp = client.delete(f"/api/simulations/{SIM_ID}/share", headers={"Authorization": BEARER})
         assert resp.status_code == 503
 
@@ -82,7 +82,7 @@ class TestRevokeShareToken:
 # ---------------------------------------------------------------------------
 
 class TestGetSharedSimulation:
-    def test_without_supabase_returns_503(self):
+    def test_without_database_returns_503(self):
         # No dependency override — no database is configured
         resp = client.get(f"/api/share/{SHARE_TOKEN}")
         assert resp.status_code == 503

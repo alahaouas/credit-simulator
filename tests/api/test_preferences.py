@@ -34,7 +34,7 @@ class TestPreferencesRequiresAuth:
     def test_put_no_auth_returns_401(self):
         assert client.put("/api/preferences", json=SAMPLE_PREFS).status_code == 401
 
-    def test_auth_without_supabase_returns_503(self):
+    def test_auth_without_database_returns_503(self):
         resp = client.get("/api/preferences", headers={"Authorization": BEARER})
         assert resp.status_code == 503
 

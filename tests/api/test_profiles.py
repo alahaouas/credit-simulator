@@ -171,7 +171,7 @@ class TestAlertsRequiresAuth:
     def test_delete_no_auth_returns_401(self):
         assert client.delete(f"/api/alerts/{ALERT_ID}").status_code == 401
 
-    def test_auth_without_supabase_returns_503(self):
+    def test_auth_without_database_returns_503(self):
         resp = client.get("/api/alerts", headers={"Authorization": BEARER})
         assert resp.status_code == 503
 

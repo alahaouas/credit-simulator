@@ -1,18 +1,18 @@
 import { test, expect } from '@playwright/test'
-import { injectSession, mockSupabaseAuth } from './fixtures'
+import { mockSignedIn, mockSignedOut } from './fixtures'
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('locale', 'en'))
 })
 
 test('alerts page prompts sign-in when not authenticated (C5)', async ({ page }) => {
+  await mockSignedOut(page)
   await page.goto('/alerts')
   await expect(page.getByText('Sign in to manage rate alerts.')).toBeVisible()
 })
 
 test('alerts page renders the create form for a signed-in user', async ({ page }) => {
-  await injectSession(page)
-  await mockSupabaseAuth(page)
+  await mockSignedIn(page)
   await page.route('**/api/alerts', async (route) => {
     await route.fulfill({
       status: 200,
@@ -29,8 +29,7 @@ test('alerts page renders the create form for a signed-in user', async ({ page }
 })
 
 test('alerts page lists existing alerts', async ({ page }) => {
-  await injectSession(page)
-  await mockSupabaseAuth(page)
+  await mockSignedIn(page)
   await page.route('**/api/alerts', async (route) => {
     await route.fulfill({
       status: 200,
@@ -59,8 +58,7 @@ test('alerts page lists existing alerts', async ({ page }) => {
 })
 
 test('alerts page surfaces load errors instead of failing silently', async ({ page }) => {
-  await injectSession(page)
-  await mockSupabaseAuth(page)
+  await mockSignedIn(page)
   await page.route('**/api/alerts', async (route) => {
     await route.fulfill({
       status: 500,
@@ -72,4 +70,18 @@ test('alerts page surfaces load errors instead of failing silently', async ({ pa
   await page.goto('/alerts')
 
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Database unavailable')
+})
+
+test('alerts page: a session that expired in the meantime brings back the sign-in prompt', async ({ page }) => {
+  await mockSignedIn(page)
+  await page.route('**/api/alerts', (route) => route.fulfill({ json: { alerts: [] } }))
+  await page.goto('/alerts')
+  await expect(page.getByText('No rate alerts set.')).toBeVisible()
+
+  await mockSignedOut(page)
+  // Coming back to the tab drops the token kept in memory.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await page.locator('#targetRate').fill('3')
+  await page.getByRole('button', { name: 'Add alert' }).click()
+  await expect(page.getByText('Sign in to manage rate alerts.')).toBeVisible()
 })

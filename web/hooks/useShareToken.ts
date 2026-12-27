@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { createClient } from '@/lib/supabase'
+import { getAccessToken } from '@/lib/auth'
 import { generateShareToken, revokeShareToken, ApiError } from '@/lib/api'
 
 interface UseShareTokenOptions {
@@ -20,12 +20,11 @@ export function useShareToken({ genericErrorMessage, onTokenChange, onError }: U
   }
 
   async function generateToken(id: string) {
-    const supabase = createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
     setShareLoading(true)
     try {
-      const token = await generateShareToken(id, session.access_token)
+      const accessToken = await getAccessToken()
+      if (!accessToken) return
+      const token = await generateShareToken(id, accessToken)
       setShareTokens(prev => ({ ...prev, [id]: token }))
       onTokenChange?.(id, token)
     } catch (e) {
@@ -36,12 +35,11 @@ export function useShareToken({ genericErrorMessage, onTokenChange, onError }: U
   }
 
   async function revokeToken(id: string) {
-    const supabase = createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
     setShareLoading(true)
     try {
-      await revokeShareToken(id, session.access_token)
+      const accessToken = await getAccessToken()
+      if (!accessToken) return
+      await revokeShareToken(id, accessToken)
       setShareTokens(prev => ({ ...prev, [id]: null }))
       onTokenChange?.(id, null)
     } catch (e) {

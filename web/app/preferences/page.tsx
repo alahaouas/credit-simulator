@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase'
+import { getAccessToken } from '@/lib/auth'
 import { getPreferences, updatePreferences, ApiError, UserPreferences } from '@/lib/api'
 import {
   COUNTRIES,
@@ -41,30 +41,29 @@ export default function PreferencesPage() {
   })
 
   useEffect(() => {
-    const supabase = createClient()
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (!session) { router.replace('/auth'); return }
+    async function load() {
       try {
-        const prefs = await getPreferences(session.access_token)
+        const accessToken = await getAccessToken()
+        if (!accessToken) { router.replace('/auth'); return }
+        const prefs = await getPreferences(accessToken)
         setForm(prefs)
         cachePreferences(prefs)
       } catch {
         // defaults already set
-      } finally {
-        setLoading(false)
       }
-    })
+      setLoading(false)
+    }
+    load()
   }, [router])
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
-    const supabase = createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
     setSaving(true)
     setError(null)
     try {
-      const updated = await updatePreferences(form, session.access_token)
+      const accessToken = await getAccessToken()
+      if (!accessToken) return
+      const updated = await updatePreferences(form, accessToken)
       setForm(updated)
       cachePreferences(updated)
       setSaved(true)

@@ -1,32 +1,13 @@
-"""Database and sign-in dependencies.
-
-Data lives in Postgres (``DATABASE_URL``). Bearer tokens are still verified by Supabase
-until phase 3 of docs/neon-migration-plan.md.
-"""
+"""Database dependencies. The connection string is in ``DATABASE_URL``."""
 from __future__ import annotations
 
 import os
 from collections.abc import Iterator
-from functools import lru_cache, partial
+from functools import partial
 
 from fastapi import Depends, HTTPException
 
-from supabase import Client, create_client
-
 from .repo import Repo, connect
-
-
-@lru_cache(maxsize=1)
-def _build_auth_client() -> Client | None:
-    url = os.environ.get("SUPABASE_URL", "")
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not url or not key:
-        return None
-    return create_client(url, key)
-
-
-def get_auth_client() -> Client | None:
-    return _build_auth_client()
 
 
 def get_repo() -> Iterator[Repo | None]:

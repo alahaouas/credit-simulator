@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { injectSession, mockSupabaseAuth } from './fixtures'
+import { mockSignedIn } from './fixtures'
 
 const PREFS = {
   default_country: 'BE',
@@ -9,8 +9,7 @@ const PREFS = {
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('locale', 'en'))
-  await injectSession(page)
-  await mockSupabaseAuth(page)
+  await mockSignedIn(page)
   await page.route('**/api/preferences', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PREFS) })
   })

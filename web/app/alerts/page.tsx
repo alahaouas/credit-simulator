@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { createClient, withAuthTimeout } from '@/lib/supabase'
+import { getAccessToken } from '@/lib/auth'
 import { listAlerts, createAlert, deleteAlert, RateAlert, ApiError } from '@/lib/api'
 import { COUNTRIES, LIVE_RATE_COUNTRIES } from '@/lib/constants'
 import { useI18n } from '@/lib/i18n'
@@ -15,7 +15,7 @@ const selectClass = inputClass
 
 export default function AlertsPage() {
   const { t } = useI18n()
-  const [accessToken, setAccessToken] = useState<string | null>(null)
+  const [signedIn, setSignedIn] = useState(false)
   const [alerts, setAlerts] = useState<RateAlert[]>([])
   const [loading, setLoading] = useState(true)
   const [country, setCountry] = useState<string>(LIVE_RATE_COUNTRIES[0])
@@ -27,37 +27,27 @@ export default function AlertsPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-      setLoading(false)
-      return
-    }
     let cancelled = false
-    const supabase = createClient()
-    withAuthTimeout(supabase.auth.getSession())
-      .then(({ data }) => {
+    async function load() {
+      try {
+        const accessToken = await getAccessToken()
         if (cancelled) return
-        const token = data.session?.access_token ?? null
-        setAccessToken(token)
-        if (!token) { setLoading(false); return }
-        return listAlerts(token)
-          .then(res => { if (!cancelled) setAlerts(res.alerts) })
-          .catch(err => {
-            if (!cancelled) setLoadError(err instanceof ApiError ? err.message : t('alerts.load_error'))
-          })
-          .finally(() => { if (!cancelled) setLoading(false) })
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setLoadError(t('auth.timeout_error'))
-          setLoading(false)
-        }
-      })
+        setSignedIn(accessToken !== null)
+        if (!accessToken) return
+        const { alerts: loaded } = await listAlerts(accessToken)
+        if (!cancelled) setAlerts(loaded)
+      } catch (err) {
+        if (!cancelled) setLoadError(err instanceof ApiError ? err.message : t('alerts.load_error'))
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    load()
     return () => { cancelled = true }
   }, [t])
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault()
-    if (!accessToken) return
     const pct = parseFloat(targetRatePct)
     if (isNaN(pct) || pct <= 0 || pct >= 100) {
       setCreateError('Enter a rate between 0 and 100.')
@@ -67,6 +57,8 @@ export default function AlertsPage() {
     setCreating(true)
     try {
       const fraction = String(pct / 100)
+      const accessToken = await getAccessToken()
+      if (!accessToken) { setSignedIn(false); return }
       const alert = await createAlert(country, fraction, accessToken)
       setAlerts(prev => [alert, ...prev])
       setTargetRatePct('')
@@ -79,10 +71,11 @@ export default function AlertsPage() {
 
   async function handleDelete(id: string) {
     if (!window.confirm(t('alerts.confirm_delete') || 'Are you sure you want to delete this alert?')) return
-    if (!accessToken) return
     setActionError(null)
     setDeletingId(id)
     try {
+      const accessToken = await getAccessToken()
+      if (!accessToken) { setSignedIn(false); return }
       await deleteAlert(id, accessToken)
       setAlerts(prev => prev.filter(a => a.id !== id))
     } catch (err) {
@@ -113,7 +106,7 @@ export default function AlertsPage() {
 
         {/* Without a session because the check failed, the error above says so: do not
             tell a signed-in user to sign in. */}
-        {!accessToken && !loading ? loadError ? null : (
+        {!signedIn && !loading ? loadError ? null : (
           <p className="text-gray-500 dark:text-gray-400">
             {t('alerts.signin_required')}{' '}
             <Link href="/auth" className="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 rounded">{t('nav.signin')}</Link>

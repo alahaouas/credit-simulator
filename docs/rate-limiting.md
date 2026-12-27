@@ -9,7 +9,7 @@
 
 In order:
 
-1. **`user:<id>`**: `optional_user` verified a Supabase JWT or an API key (it stores the id on `request.state.user_id`). Only routes that depend on `optional_user` or `require_user` see it. The API key verification cap never uses it, because the caller is not identified yet.
+1. **`user:<id>`**: `optional_user` verified a sign-in token or an API key (it stores the id on `request.state.user_id`). Only routes that depend on `optional_user` or `require_user` see it. The API key verification cap never uses it, because the caller is not identified yet.
 2. **`ip:<TRUSTED_CLIENT_IP_HEADER>`**: on Vercel, `x-real-ip`. Vercel [overwrites `x-forwarded-for` / `x-real-ip`](https://vercel.com/docs/headers/request-headers) with the real client address, so a client cannot set it. A missing header is rejected (503). This mode also **requires** the Redis storage: without it, the limited endpoints answer 503.
 3. **`ip:<X-Forwarded-For entry>`**: counted `TRUSTED_PROXY_HOPS` entries **from the right**, for a host behind a proxy chain that appends to the header (the old Render deployment needed `3`). Proxies append on the right, so a client can only add entries on the left.
 4. **`ip:<peer>`**: no `X-Forwarded-For` at all (local dev, tests).

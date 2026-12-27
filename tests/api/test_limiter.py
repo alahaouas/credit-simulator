@@ -121,27 +121,18 @@ class TestForwardedFor:
 class TestOptionalUserFeedsTheKey:
     def test_verified_bearer_sets_request_state(self):
         from api.auth import optional_user  # noqa: PLC0415
-        from tests.api.conftest import make_auth_client  # noqa: PLC0415
+        from tests.api.conftest import BEARER, USER_ID, make_repo  # noqa: PLC0415
 
         request = _request()
-        user_id = optional_user(
-            request,
-            authorization="Bearer t",
-            x_api_key=None,
-            auth_client=make_auth_client(user_id="u-42"),
-            repo=None,
-        )
-        assert user_id == "u-42"
-        assert client_key(request) == "user:u-42"
+        user_id = optional_user(request, authorization=BEARER, x_api_key=None, repo=make_repo())
+        assert user_id == USER_ID
+        assert client_key(request) == f"user:{USER_ID}"
 
     def test_anonymous_leaves_no_user_on_state(self):
         from api.auth import optional_user  # noqa: PLC0415
 
         request = _request()
-        assert (
-            optional_user(request, authorization=None, x_api_key=None, auth_client=None, repo=None)
-            is None
-        )
+        assert optional_user(request, authorization=None, x_api_key=None, repo=None) is None
         assert client_key(request) == "ip:10.0.0.9"
 
 

@@ -116,6 +116,15 @@ class Repo:
         rows = self._all(query, params)
         return rows[0] if rows else None
 
+    # ── Sign-in ──────────────────────────────────────────────────────────────
+
+    def list_signing_keys(self) -> list[dict]:
+        """Public keys of the tokens issued by Better Auth, which owns this table."""
+        return self._all(
+            'select "id", "publicKey" from "jwks" '
+            'where "expiresAt" is null or "expiresAt" > now() - interval \'1 day\''
+        )
+
     # ── Simulations ──────────────────────────────────────────────────────────
 
     def save_simulation(

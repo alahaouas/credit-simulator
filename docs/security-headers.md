@@ -6,17 +6,17 @@ Every response, including errors and redirects, carries:
 
 | Header | Value |
 |---|---|
-| `Content-Security-Policy` | `default-src 'self'`; scripts and styles from `'self'` plus `'unsafe-inline'` (Next.js hydration scripts, inline styles); `connect-src` = `'self'` + the origin of `NEXT_PUBLIC_SUPABASE_URL` (the API is same-origin under `/api`); `frame-ancestors 'none'`, `object-src 'none'`, `base-uri` and `form-action 'self'` |
+| `Content-Security-Policy` | `default-src 'self'`; scripts and styles from `'self'` plus `'unsafe-inline'` (Next.js hydration scripts, inline styles); `connect-src 'self'` (the API and sign-in are same-origin under `/api`); `frame-ancestors 'none'`, `object-src 'none'`, `base-uri` and `form-action 'self'` |
 | `Strict-Transport-Security` | `max-age=63072000; includeSubDomains; preload` |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
 | `Permissions-Policy` | camera, microphone and geolocation disabled |
 
-`connect-src` is built **at build time** from `NEXT_PUBLIC_SUPABASE_URL` (the API is same-origin under `/api`). If the browser must reach another host (a second Supabase project, an analytics endpoint), add it there, or the request is blocked and the feature fails with only a console error. After a deploy, check the browser console for `Content Security Policy` errors.
+If the browser must reach another host (an analytics endpoint, for example), add it to `connect-src` in `web/next.config.mjs`, or the request is blocked and the feature fails with only a console error. After a deploy, check the browser console for `Content Security Policy` errors.
 
 ### Why `script-src` keeps `'unsafe-inline'`
 
-Next.js 15 App Router emits inline RSC hydration scripts (`self.__next_f.push(...)`) on every page. Removing `'unsafe-inline'` requires per-request CSP nonces generated in `web/middleware.ts`, which forces dynamic server rendering on every route — disabling static prerendering (`○` in the `next build` output, almost every route) and CDN edge caching, and pulling every public route through the auth-refresh middleware.
+Next.js 15 App Router emits inline RSC hydration scripts (`self.__next_f.push(...)`) on every page. Removing `'unsafe-inline'` requires per-request CSP nonces generated in a `web/middleware.ts`, which forces dynamic server rendering on every route — disabling static prerendering (`○` in the `next build` output, almost every route) and CDN edge caching, and pulling every public route through the auth-refresh middleware.
 
 We keep `'unsafe-inline'` on `script-src` for now as a deliberate trade-off, mitigated by strict `connect-src`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`, and avoiding raw HTML injection in React components. Revisit if Next.js ships built-in static script-hash CSP for prerendered pages, or if all routes move to dynamic rendering.
 

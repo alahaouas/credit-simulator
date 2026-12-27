@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase'
+import { signOut } from '@/lib/auth'
 import { clearCachedPreferences } from '@/lib/userPreferences'
 import { useI18n } from '@/lib/i18n'
 
@@ -21,12 +21,7 @@ export function SignOutButton({ onSignedOut, className }: Props) {
     setSigningOut(true)
     setFailed(false)
     try {
-      if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-        const supabase = createClient()
-        // 'local' removes the session from this device before calling the server, so it
-        // works offline. The default scope can fail and leave the user signed in.
-        await supabase.auth.signOut({ scope: 'local' })
-      }
+      await signOut()
       clearCachedPreferences()
       // Simulations kept for /results and /simulate include the user's income and savings.
       sessionStorage.clear()

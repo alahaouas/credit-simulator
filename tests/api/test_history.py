@@ -3,7 +3,7 @@ GET /api/simulations/stats (E4).
 
 Covers:
 - 401 when unauthenticated
-- 503 when auth header present but Supabase not configured
+- 503 when auth header present but no database is configured
 - List returns user's simulations
 - Get returns a single simulation
 - Get returns 404 for unknown / other-user simulation
@@ -36,8 +36,8 @@ class TestHistoryRequiresAuth:
     def test_delete_no_auth_returns_401(self):
         assert client.delete(f"/api/simulations/{SIM_ID}").status_code == 401
 
-    def test_auth_header_without_supabase_returns_503(self):
-        # No dependency override → sign-in is not configured
+    def test_auth_header_without_database_returns_503(self):
+        # No dependency override → no database is configured
         resp = client.get("/api/simulations", headers={"Authorization": BEARER})
         assert resp.status_code == 503
 
@@ -214,7 +214,7 @@ class TestUpdateSimulationMeta:
         resp = client.patch(f"/api/simulations/{SIM_ID}", json={"name": "x"})
         assert resp.status_code == 401
 
-    def test_patch_without_supabase_returns_503(self):
+    def test_patch_without_database_returns_503(self):
         resp = client.patch(
             f"/api/simulations/{SIM_ID}", json={"name": "x"},
             headers={"Authorization": BEARER},
@@ -282,7 +282,7 @@ class TestSimulationStats:
     def test_stats_no_auth_returns_401(self):
         assert client.get("/api/simulations/stats").status_code == 401
 
-    def test_stats_without_supabase_returns_503(self):
+    def test_stats_without_database_returns_503(self):
         resp = client.get("/api/simulations/stats", headers={"Authorization": BEARER})
         assert resp.status_code == 503
 

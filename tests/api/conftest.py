@@ -1,15 +1,20 @@
-"""Shared fixtures for API tests: a stubbed sign-in and a stubbed data layer."""
+"""Shared fixtures for API tests: real signed tokens and a stubbed data layer."""
 from __future__ import annotations
 
+import time
 from unittest.mock import MagicMock, create_autospec
 
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from jwt.algorithms import OKPAlgorithm
 
-from api.db import get_auth_client, get_repo
+from api.db import get_repo
 from api.limiter import limiter
 from api.main import app
 from api.rate_cache import clear_memory
 from api.repo import Repo
+from api.tokens import AUDIENCE, ISSUER, clear_keys
 
 
 @pytest.fixture(autouse=True)
@@ -22,6 +27,7 @@ def _reset_rate_limiter():
     """
     limiter.reset()
     clear_memory()
+    clear_keys()
     yield
 
 
@@ -29,7 +35,37 @@ USER_ID = "11111111-1111-1111-1111-111111111111"
 SIM_ID = "22222222-2222-2222-2222-222222222222"
 KEY_ID = "33333333-3333-3333-3333-333333333333"
 ALERT_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
-BEARER = "Bearer test-token-abc"
+
+_SIGNING_KEY = Ed25519PrivateKey.generate()
+# As Better Auth stores it: the public key is a JWK in a text column.
+SIGNING_KEY_ROW = {
+    "id": "44444444-4444-4444-4444-444444444444",
+    "publicKey": OKPAlgorithm.to_jwk(_SIGNING_KEY.public_key()),
+}
+
+
+def make_token(
+    *, key=_SIGNING_KEY, kid: str | None = SIGNING_KEY_ROW["id"], **claims: object
+) -> str:
+    """A sign-in token like Better Auth's. A claim set to None is left out."""
+    now = int(time.time())
+    payload = {
+        "sub": USER_ID,
+        "iss": ISSUER,
+        "aud": AUDIENCE,
+        "iat": now,
+        "exp": now + 900,
+        **claims,
+    }
+    return jwt.encode(
+        {name: value for name, value in payload.items() if value is not None},
+        key,
+        algorithm="EdDSA",
+        headers={"kid": kid} if kid else None,
+    )
+
+
+BEARER = f"Bearer {make_token(exp=int(time.time()) + 86400)}"
 
 BASE = {
     "property_price": "300000",
@@ -75,24 +111,6 @@ EMPTY_STATS = {
 }
 
 
-def make_auth_client(
-    *, error: Exception | None = None, invalid_token: bool = False, user_id: str = USER_ID
-) -> MagicMock:
-    """Stub of the Supabase client that verifies Bearer tokens.
-
-    error=...            — the auth backend raises
-    invalid_token=True   — the auth backend knows no such user (anonymous)
-    """
-    auth_client = MagicMock()
-    if error is not None:
-        auth_client.auth.get_user.side_effect = error
-    elif invalid_token:
-        auth_client.auth.get_user.return_value.user = None
-    else:
-        auth_client.auth.get_user.return_value.user.id = user_id
-    return auth_client
-
-
 def make_repo(**returns) -> MagicMock:
     """Stub of a Repo holding no data; ``returns`` sets the result of some methods.
 
@@ -100,6 +118,7 @@ def make_repo(**returns) -> MagicMock:
     """
     repo = create_autospec(Repo, instance=True, spec_set=True)
     defaults = {
+        "list_signing_keys": [SIGNING_KEY_ROW],
         "list_simulations": [],
         "get_simulation": None,
         "update_simulation_meta": None,
@@ -136,20 +155,12 @@ def make_repo(**returns) -> MagicMock:
 
 
 @pytest.fixture
-def auth_client():
-    """A signed-in user: any Bearer token is accepted as USER_ID."""
-    stub = make_auth_client()
-    app.dependency_overrides[get_auth_client] = lambda: stub
-    yield stub
-    app.dependency_overrides.clear()
-
-
-@pytest.fixture
-def repo(auth_client):
-    """A signed-in user without any data. Tests set the return values they need."""
+def repo():
+    """A database where USER_ID can sign in but has no data. Tests set what they need."""
     stub = make_repo()
     app.dependency_overrides[get_repo] = lambda: stub
-    return stub
+    yield stub
+    app.dependency_overrides.clear()
 
 
 def _with_simulation(repo, row: dict):
