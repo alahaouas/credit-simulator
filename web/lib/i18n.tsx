@@ -298,6 +298,7 @@ const TRANSLATIONS = {
     'rates.refresh': 'Refresh',
     'rates.refreshing': 'Refreshing…',
     'rates.no_source': 'Manual',
+    'rates.live_source': 'Live (on demand)',
     'rates.refresh_error': 'Failed',
     // Custom profile overrides (C4)
     'profile.customize': 'Customize profile',
@@ -328,6 +329,8 @@ const TRANSLATIONS = {
     'alerts.never': 'Never',
     'alerts.cron_note': 'Rates are checked daily at 09:00 UTC.',
     'alerts.signin_required': 'Sign in to manage rate alerts.',
+    'alerts.load_error': 'Could not load your rate alerts. Please try again.',
+    'alerts.delete_error': 'Could not delete the alert. Please try again.',
     // Navigation additions
     'nav.rates': 'Rates',
     'nav.alerts': 'Rate alerts',
@@ -670,6 +673,7 @@ const TRANSLATIONS = {
     'rates.refresh': 'Actualiser',
     'rates.refreshing': 'Actualisation…',
     'rates.no_source': 'Manuel',
+    'rates.live_source': 'En direct (à la demande)',
     'rates.refresh_error': 'Échec',
     // Custom profile overrides (C4)
     'profile.customize': 'Personnaliser le profil',
@@ -700,6 +704,8 @@ const TRANSLATIONS = {
     'alerts.never': 'Jamais',
     'alerts.cron_note': 'Les taux sont vérifiés quotidiennement à 09:00 UTC.',
     'alerts.signin_required': 'Connectez-vous pour gérer les alertes de taux.',
+    'alerts.load_error': 'Impossible de charger vos alertes de taux. Veuillez réessayer.',
+    'alerts.delete_error': "Impossible de supprimer l'alerte. Veuillez réessayer.",
     // Navigation additions
     'nav.rates': 'Taux',
     'nav.alerts': 'Alertes de taux',

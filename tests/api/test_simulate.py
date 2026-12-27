@@ -171,6 +171,20 @@ class TestFinancialConsistency:
         body = resp.json()
         assert body["sweet_spot"]["duration_months"] == body["result"]["loan_duration_months"]
 
+    def test_sweet_spot_milestones_match_typed_schema(self):
+        resp = client.post("/api/simulate", json={**BASE, "include_sweet_spot": True})
+        assert resp.status_code == 200
+        sweet_spot = resp.json()["sweet_spot"]
+        assert sweet_spot is not None
+        assert len(sweet_spot["milestones"]) >= 1
+        m = sweet_spot["milestones"][0]
+        assert "plan" in m
+        assert Decimal(m["plan"]["monthly_installment"]) > 0
+        assert Decimal(m["plan"]["total_cost_of_credit"]) >= 0
+        assert Decimal(m["effective_rate"]) >= 0
+        assert isinstance(m["is_sweet_spot"], bool)
+        assert isinstance(sweet_spot["tier_economics"], list)
+
 
 # ---------------------------------------------------------------------------
 # Optional parameters
