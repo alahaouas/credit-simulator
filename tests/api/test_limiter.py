@@ -6,11 +6,19 @@ put every user in one bucket. Untrustworthy or unconfigured cases must raise.
 
 from __future__ import annotations
 
+import logging
+from unittest.mock import patch
+
 import pytest
+import redis
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from limits.errors import StorageError
 from starlette.requests import Request
 
-from api.limiter import client_key
+from api.limiter import _storage_options, client_key, limit_api_key_attempts, limiter
+from api.main import app
+from tests.api.conftest import BASE
 
 
 def _request(
@@ -146,3 +154,75 @@ class TestDirectConnection:
         with pytest.raises(HTTPException) as exc:
             client_key(_request(client=None))
         assert exc.value.status_code == 503
+
+
+class TestStorageUnreachable:
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            redis.ConnectionError("Connection to rediss://default:secret@upstash.io:6379 refused"),
+            redis.TimeoutError("timed out"),
+            StorageError("backend down"),
+        ],
+    )
+    def test_rate_limited_route_returns_503_without_leaking_host(self, caplog, exc):
+        client = TestClient(app)
+        with (
+            caplog.at_level(logging.ERROR, logger="api.limiter"),
+            patch.object(limiter.limiter, "hit", side_effect=exc),
+        ):
+            resp = client.post("/api/simulate", json={**BASE, "include_sweet_spot": False})
+        assert resp.status_code == 503
+        assert resp.json() == {"detail": "Rate limiting service unavailable"}
+        assert "X-Content-Type-Options" in resp.headers
+        assert type(exc).__name__ in caplog.text
+        assert "upstash.io" not in caplog.text
+        assert "secret" not in caplog.text
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            redis.ConnectionError("Connection to rediss://default:secret@upstash.io:6379 refused"),
+            StorageError("backend down"),
+        ],
+    )
+    def test_api_key_attempt_cap_returns_503_without_leaking_host(self, caplog, exc):
+        with (
+            caplog.at_level(logging.ERROR, logger="api.limiter"),
+            patch.object(limiter.limiter, "hit", side_effect=exc),
+            pytest.raises(HTTPException) as raised,
+        ):
+            limit_api_key_attempts(_request())
+        assert raised.value.status_code == 503
+        assert raised.value.detail == "Rate limiting service unavailable"
+        assert type(exc).__name__ in caplog.text
+        assert "upstash.io" not in caplog.text
+        assert "secret" not in caplog.text
+
+    @pytest.mark.parametrize("uri", ["redis://localhost:6379", "rediss://h:6379"])
+    def test_redis_storage_options_set_bounded_timeouts(self, uri):
+        opts = _storage_options(uri)
+        assert opts["socket_connect_timeout"] == 2
+        assert opts["socket_timeout"] == 2
+
+    def test_one_dropped_connection_is_retried_but_not_an_outage(self):
+        retry = _storage_options("redis://localhost:6379")["retry"]
+
+        def failing(times):
+            outcomes = [redis.ConnectionError("dropped")] * times + ["ok"]
+
+            def call():
+                outcome = outcomes.pop(0)
+                if isinstance(outcome, Exception):
+                    raise outcome
+                return outcome
+
+            return call
+
+        assert retry.call_with_retry(failing(1), lambda error: None) == "ok"
+        with pytest.raises(redis.ConnectionError):
+            retry.call_with_retry(failing(2), lambda error: None)
+
+    @pytest.mark.parametrize("uri", [None, "", "memory://"])
+    def test_non_redis_storage_uses_empty_options(self, uri):
+        assert _storage_options(uri) == {}
