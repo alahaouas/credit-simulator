@@ -38,6 +38,13 @@ def database_unreachable(request: Request, exc: psycopg.Error) -> JSONResponse:
     return JSONResponse(status_code=503, content={"detail": "Database unavailable"})
 
 
+@app.exception_handler(psycopg.DataError)
+def value_not_storable(request: Request, exc: psycopg.DataError) -> JSONResponse:
+    # For example a null character in a name, or a date out of range in a cursor.
+    logger.warning("the database refused a value: %s", type(exc).__name__)
+    return JSONResponse(status_code=422, content={"detail": "Invalid value"})
+
+
 _extra = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 if "*" in _extra:
     raise RuntimeError(

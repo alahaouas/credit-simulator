@@ -1,4 +1,4 @@
-"""Tests for Phase 2 Neon audit follow-ups (log hygiene, cursor format, InterfaceError)."""
+"""Tests for Phase 2 Neon audit follow-ups: logs, cursor format, database errors."""
 from __future__ import annotations
 
 import logging
@@ -46,3 +46,11 @@ class TestDatabaseInterfaceError:
         assert resp.headers["X-Content-Type-Options"] == "nosniff"
         assert "InterfaceError" in caplog.text
         assert "secret-neon-host" not in caplog.text
+
+
+class TestValueRefusedByTheDatabase:
+    def test_is_the_callers_error_and_shows_no_details(self, repo):
+        repo.find_shared_simulation.side_effect = psycopg.DataError("cannot contain NUL: secret")
+        resp = client.get("/api/share/a%00b")
+        assert resp.status_code == 422
+        assert resp.json() == {"detail": "Invalid value"}
