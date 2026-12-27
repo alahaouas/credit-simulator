@@ -39,6 +39,8 @@ dev = [
     # fallback; nothing in this repo imports httpx directly.
     "httpx2>=2.12",
     "fastapi>=0.111",
+    # tests/db and scripts/migrate.py (docs/neon-setup.md).
+    "psycopg[binary]>=3.2",
 ]
 
 [project.scripts]

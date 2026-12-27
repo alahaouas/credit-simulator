@@ -1,0 +1,58 @@
+name: Deploy to Neon
+
+# Applies db/migrations to the production database once CI has passed on main.
+# scripts/migrate.py only applies files not yet recorded there, so re-running is safe.
+# See docs/neon-setup.md.
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-neon
+  # Never cancel a run already talking to the production database.
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+    steps:
+      - name: Check that the database is configured
+        id: config
+        run: |
+          if [ -n "$DATABASE_URL_DIRECT" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::DATABASE_URL_DIRECT is not set, no migration was applied"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.config.outputs.ready == 'true'
+        with:
+          # main, never a ref taken from the event: this job holds a production secret.
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        if: steps.config.outputs.ready == 'true'
+        with:
+          python-version: '3.11'
+
+      - name: Apply migrations
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          pip install --quiet "psycopg[binary]==3.3.11"
+          python scripts/migrate.py
