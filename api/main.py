@@ -1,16 +1,21 @@
 """Credit Simulator API — FastAPI application entry point."""
 from __future__ import annotations
 
+import logging
 import os
 
+import psycopg
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from .constants import DEFAULT_CORS_ORIGINS
 from .limiter import limiter
 from .routes import alerts, api_keys, history, preferences, profiles, share, simulate
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Credit Simulator API",
@@ -23,6 +28,14 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+@app.exception_handler(psycopg.OperationalError)
+def database_unreachable(request: Request, exc: psycopg.OperationalError) -> JSONResponse:
+    # Type only: the message can contain the host and the role.
+    logger.error("database unreachable: %s", type(exc).__name__)
+    return JSONResponse(status_code=503, content={"detail": "Database unavailable"})
+
 
 _extra = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 if "*" in _extra:

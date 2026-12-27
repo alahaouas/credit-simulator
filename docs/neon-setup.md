@@ -41,7 +41,7 @@ alter role credit_api with login password '<random password>';
 alter role credit_web with login password '<another random password>';
 ```
 
-Each service's connection string is Neon's **pooled** one, with the role's name and password instead of the owner's.
+The API reads its connection string from `DATABASE_URL`; `api/repo.py` holds all its queries. Each service's connection string is Neon's **pooled** one, with the role's name and password instead of the owner's.
 
 A new table is not accessible to either role until a migration grants it.
 

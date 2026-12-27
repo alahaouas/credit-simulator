@@ -30,7 +30,7 @@ Both services send security headers. See [security-headers.md](security-headers.
 ### Python entrypoint and dependencies
 
 - `[tool.vercel] entrypoint = "api.vercel:app"` in `pyproject.toml`, repeated in `vercel.json`. `api/vercel.py` puts `src/` on the import path, then imports `api.main:app`.
-- The API's runtime packages (`fastapi`, `supabase`, `slowapi`, `redis`) are in `[project].dependencies`, because Vercel installs those; its docs do not say it installs optional extras. The `web` extra only holds `uvicorn`, for running the API locally.
+- The API's runtime packages (`fastapi`, `supabase`, `psycopg`, `slowapi`, `redis`) are in `[project].dependencies`, because Vercel installs those; its docs do not say it installs optional extras. The `web` extra only holds `uvicorn`, for running the API locally.
 
 ### Environment variables
 
@@ -39,7 +39,8 @@ Both services send security headers. See [security-headers.md](security-headers.
 | `NEXT_PUBLIC_SUPABASE_URL` | **Config** | web | Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | **Config** | web | Supabase publishable (or legacy anon) key |
 | `NEXT_PUBLIC_SITE_URL` | **Config** | web | *Optional.* An override for the site’s origin, only needed for a custom domain that is not the project’s primary one. Unset, the origin comes from Vercel’s own `VERCEL_PROJECT_PRODUCTION_URL`. Feeds `metadataBase`, every canonical, `robots.txt` and the sitemap. See [seo.md](seo.md). |
-| `SUPABASE_URL` | Secret | api | Supabase project URL |
+| `DATABASE_URL` | Secret | api | Neon's **pooled** connection string, with the `credit_api` role. See [neon-setup.md](neon-setup.md). |
+| `SUPABASE_URL` | Secret | api | Supabase project URL. Only verifies sign-in tokens. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Secret | api | Supabase **secret key** (`sb_secret_...`), bypasses RLS. Scope it to the `api` service if the dashboard offers service-level variables. |
 | `RATE_LIMIT_STORAGE_URL` | Secret | api | Upstash Redis URL (`rediss://...`). `REDIS_URL` is read as a fallback, which is the name the Upstash integration creates. |
 | `TRUSTED_CLIENT_IP_HEADER` | Secret | api | `x-real-ip`: Vercel overwrites it with the real client address |

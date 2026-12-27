@@ -8,9 +8,10 @@ from pydantic import BaseModel
 
 from ..auth import hash_api_key, require_user
 from ..constants import API_KEY_DISPLAY_PREFIX_LEN, API_KEY_PREFIX
-from ..db import require_db
+from ..db import require_repo
 from ..limiter import limiter
 from ..models import ApiKeySummaryResponse, CreatedApiKeyResponse
+from ..repo import Repo
 
 router = APIRouter()
 
@@ -34,16 +35,9 @@ class CreateKeyRequest(BaseModel):
 @router.get("/keys", response_model=list[ApiKeySummaryResponse], summary="List API keys")
 def list_keys(
     user_id: str = Depends(require_user),
-    db=Depends(require_db),
+    repo: Repo = Depends(require_repo),
 ) -> list[dict]:
-    resp = (
-        db.table("api_keys")
-        .select("id,name,key_prefix,created_at,last_used_at")
-        .eq("user_id", user_id)
-        .order("created_at", desc=True)
-        .execute()
-    )
-    return resp.data or []
+    return repo.list_api_keys(user_id)
 
 
 @router.post("/keys", status_code=201, response_model=CreatedApiKeyResponse, summary="Create an API key")
@@ -52,7 +46,7 @@ def create_key(
     request: Request,
     body: CreateKeyRequest,
     user_id: str = Depends(require_user),
-    db=Depends(require_db),
+    repo: Repo = Depends(require_repo),
 ) -> dict:
     name = body.name.strip()
     if not name:
@@ -62,46 +56,21 @@ def create_key(
             status_code=422,
             detail=f"Key name must be {MAX_KEY_NAME_LENGTH} characters or fewer",
         )
-    existing = db.table("api_keys").select("id").eq("user_id", user_id).execute()
-    if len(existing.data or []) >= MAX_API_KEYS_PER_USER:
+    if repo.count_api_keys(user_id) >= MAX_API_KEYS_PER_USER:
         raise HTTPException(
             status_code=422,
             detail=f"Maximum of {MAX_API_KEYS_PER_USER} API keys per user reached",
         )
     full_key, key_hash, key_prefix = _generate_key()
-    payload = {
-        "user_id": user_id,
-        "name": name,
-        "key_hash": key_hash,
-        "key_prefix": key_prefix,
-    }
-    resp = db.table("api_keys").insert(payload).execute()
-    row = (
-        resp.data[0]
-        if isinstance(getattr(resp, "data", None), list) and resp.data and isinstance(resp.data[0], dict)
-        else payload
-    )
-    return {
-        "id": row.get("id", ""),
-        "name": row["name"],
-        "key_prefix": row["key_prefix"],
-        "created_at": row.get("created_at", ""),
-        "key": full_key,
-    }
+    row = repo.create_api_key(user_id, name=name, key_hash=key_hash, key_prefix=key_prefix)
+    return {**row, "key": full_key}
 
 
 @router.delete("/keys/{key_id}", status_code=204, summary="Revoke an API key")
 def delete_key(
     key_id: str,
     user_id: str = Depends(require_user),
-    db=Depends(require_db),
+    repo: Repo = Depends(require_repo),
 ) -> None:
-    resp = (
-        db.table("api_keys")
-        .delete()
-        .eq("id", key_id)
-        .eq("user_id", user_id)
-        .execute()
-    )
-    if not resp.data:
+    if not repo.delete_api_key(user_id, key_id):
         raise HTTPException(status_code=404, detail="API key not found")

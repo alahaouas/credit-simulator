@@ -12,18 +12,17 @@ its required context must reject, not silently fall back):
 """
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import logging
 import re
-from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request
 
 from .constants import API_KEY_PREFIX
-from .db import get_db
+from .db import get_auth_client, get_repo
 from .limiter import limit_api_key_attempts
+from .repo import Repo
 
 logger = logging.getLogger(__name__)
 
@@ -66,32 +65,37 @@ def optional_user(
     request: Request,
     authorization: Annotated[str | None, Header()] = None,
     x_api_key: Annotated[str | None, Header()] = None,
-    db=Depends(get_db),
+    auth_client=Depends(get_auth_client),
+    repo: Repo | None = Depends(get_repo),
 ) -> str | None:
     """Return the authenticated user's UUID, or None for anonymous requests.
 
     Checks Bearer token first, then X-Api-Key.
-    Raises 503 if auth material is provided but Supabase is not configured,
+    Raises 503 if auth material is provided but its backend is not configured,
     or if the auth backend errors unexpectedly, and 429 when one address sends
     too many API keys.
     A verified user id is also stored on ``request.state.user_id``, which the
     rate limiter uses as the bucket key (api/limiter.py).
     """
-    user_id = _resolve_user(request, authorization, x_api_key, db)
+    user_id = _resolve_user(request, authorization, x_api_key, auth_client, repo)
     request.state.user_id = user_id
     return user_id
 
 
 def _resolve_user(
-    request: Request, authorization: str | None, x_api_key: str | None, db
+    request: Request,
+    authorization: str | None,
+    x_api_key: str | None,
+    auth_client,
+    repo: Repo | None,
 ) -> str | None:
     # --- Bearer token (Supabase JWT) ---
     if authorization is not None and authorization.startswith("Bearer "):
-        if db is None:
+        if auth_client is None:
             raise HTTPException(status_code=503, detail="Authentication service not configured")
         token = authorization.removeprefix("Bearer ")
         try:
-            resp = db.auth.get_user(token)
+            resp = auth_client.auth.get_user(token)
         except Exception as exc:
             if (
                 isinstance(exc, AuthRejected)
@@ -106,7 +110,7 @@ def _resolve_user(
 
     # --- API key ---
     if x_api_key is not None:
-        if db is None:
+        if repo is None:
             raise HTTPException(status_code=503, detail="Authentication service not configured")
         # Malformed keys never reach PBKDF2 (600k iterations). A made-up key with the
         # right shape does, so attempts are also capped per address before hashing.
@@ -115,23 +119,10 @@ def _resolve_user(
         limit_api_key_attempts(request)
         key_hash = hash_api_key(x_api_key)
         try:
-            resp = (
-                db.table("api_keys")
-                .select("user_id,id")
-                .eq("key_hash", key_hash)
-                .execute()
-            )
+            return repo.use_api_key(key_hash)
         except Exception as exc:
-            logger.warning("auth backend error verifying API key: %s", exc)
+            logger.warning("database error verifying API key: %s", type(exc).__name__)
             raise HTTPException(status_code=503, detail="Authentication service error") from exc
-        if not resp.data:
-            return None
-        row = resp.data[0]
-        with contextlib.suppress(Exception):
-            db.table("api_keys").update(
-                {"last_used_at": datetime.now(UTC).isoformat()}
-            ).eq("id", row["id"]).execute()
-        return str(row["user_id"])
 
     return None
 

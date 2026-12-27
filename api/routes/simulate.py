@@ -14,9 +14,10 @@ from credit_simulator.profiles import SessionProfileStore
 from credit_simulator.resolver import InfeasibleError, UserInputs, check_feasibility, resolve
 
 from ..auth import optional_user
-from ..db import get_db
+from ..db import get_repo
 from ..limiter import limiter
 from ..models import HeatmapResponse, SimulateAllResponse, SimulateRequest, SimulateResponse
+from ..repo import Repo
 from ..serializers import to_json_safe
 
 router = APIRouter()
@@ -60,7 +61,7 @@ def run_simulate(
     request: Request,
     req: SimulateRequest,
     user_id: str | None = Depends(optional_user),
-    db=Depends(get_db),
+    repo: Repo | None = Depends(get_repo),
 ) -> dict:
     """Run the full simulation pipeline and return the optimised loan plan.
 
@@ -106,14 +107,14 @@ def run_simulate(
     else:
         response["schedule"] = None
 
-    if user_id is not None and db is not None:
+    if user_id is not None and repo is not None:
         try:
-            db.table("simulations").insert({
-                "user_id": user_id,
-                "inputs": req.model_dump(exclude_none=True, mode="json"),
-                "result": response["result"],
-                "schedule": response.get("schedule"),
-            }).execute()
+            repo.save_simulation(
+                user_id,
+                inputs=req.model_dump(exclude_none=True, mode="json"),
+                result=response["result"],
+                schedule=response["schedule"],
+            )
         except Exception:
             # The simulation itself succeeded — don't discard an already-computed
             # result just because persisting the history row failed.
@@ -128,7 +129,6 @@ def run_simulate_all(
     request: Request,
     req: SimulateRequest,
     user_id: str | None = Depends(optional_user),
-    db=Depends(get_db),
 ) -> dict:
     """Run the simulation for all 5 optimization preferences in one request.
 
