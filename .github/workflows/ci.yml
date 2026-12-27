@@ -64,9 +64,9 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     services:
-      # For tests/db, which create and drop their own databases.
+      # For tests/db, which create and drop their own databases. Same major version as Neon.
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: ci-only
         ports:

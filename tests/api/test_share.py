@@ -11,9 +11,8 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
 
-from api.db import get_db
 from api.main import app
-from tests.api.conftest import BEARER, SAMPLE_SIM_WITH_TOKEN, SHARE_TOKEN, SIM_ID, make_db_mock
+from tests.api.conftest import BEARER, SHARE_TOKEN, SIM_ID, USER_ID
 
 client = TestClient(app)
 
@@ -30,7 +29,7 @@ class TestGenerateShareToken:
         resp = client.post(f"/api/simulations/{SIM_ID}/share", headers={"Authorization": BEARER})
         assert resp.status_code == 503
 
-    def test_generates_token_for_existing_sim(self, mock_db_with_sim):
+    def test_generates_token_for_existing_sim(self, repo_with_sim):
         resp = client.post(f"/api/simulations/{SIM_ID}/share", headers={"Authorization": BEARER})
         assert resp.status_code == 200
         data = resp.json()
@@ -38,15 +37,15 @@ class TestGenerateShareToken:
         assert isinstance(data["share_token"], str)
         assert len(data["share_token"]) > 0
 
-    def test_not_found_returns_404(self, mock_db):
+    def test_not_found_returns_404(self, repo):
         resp = client.post(f"/api/simulations/{SIM_ID}/share", headers={"Authorization": BEARER})
         assert resp.status_code == 404
 
-    def test_not_found_response_has_detail(self, mock_db):
+    def test_not_found_response_has_detail(self, repo):
         resp = client.post(f"/api/simulations/{SIM_ID}/share", headers={"Authorization": BEARER})
         assert "detail" in resp.json()
 
-    def test_idempotent_returns_existing_token(self, mock_db_with_token_sim):
+    def test_idempotent_returns_existing_token(self, repo_with_token_sim):
         """Calling generate on a sim that already has a token returns the same token."""
         resp = client.post(f"/api/simulations/{SIM_ID}/share", headers={"Authorization": BEARER})
         assert resp.status_code == 200
@@ -65,18 +64,17 @@ class TestRevokeShareToken:
         resp = client.delete(f"/api/simulations/{SIM_ID}/share", headers={"Authorization": BEARER})
         assert resp.status_code == 503
 
-    def test_revoke_existing_returns_204(self, mock_db_with_sim):
+    def test_revoke_existing_returns_204(self, repo_with_sim):
         resp = client.delete(f"/api/simulations/{SIM_ID}/share", headers={"Authorization": BEARER})
         assert resp.status_code == 204
 
-    def test_revoke_not_found_returns_404(self, mock_db):
+    def test_revoke_not_found_returns_404(self, repo):
         resp = client.delete(f"/api/simulations/{SIM_ID}/share", headers={"Authorization": BEARER})
         assert resp.status_code == 404
 
-    def test_revoke_calls_update_on_simulations_table(self, mock_db_with_sim):
+    def test_revoke_clears_the_token_and_its_expiry(self, repo_with_sim):
         client.delete(f"/api/simulations/{SIM_ID}/share", headers={"Authorization": BEARER})
-        mock_db_with_sim.table.assert_called_with("simulations")
-        mock_db_with_sim.table.return_value.update.assert_called()
+        repo_with_sim.set_share_token.assert_called_once_with(USER_ID, SIM_ID, None, None)
 
 
 # ---------------------------------------------------------------------------
@@ -85,68 +83,47 @@ class TestRevokeShareToken:
 
 class TestGetSharedSimulation:
     def test_without_supabase_returns_503(self):
-        # No dependency override — get_db returns None
+        # No dependency override — no database is configured
         resp = client.get(f"/api/share/{SHARE_TOKEN}")
         assert resp.status_code == 503
 
-    def test_returns_simulation_without_auth(self, mock_db_with_sim):
+    def test_returns_simulation_without_auth(self, repo_with_sim):
         """No Authorization header required."""
         resp = client.get(f"/api/share/{SHARE_TOKEN}")
         assert resp.status_code == 200
         data = resp.json()
         assert data["id"] == SIM_ID
 
-    def test_not_found_returns_404(self, mock_db):
+    def test_not_found_returns_404(self, repo):
         resp = client.get(f"/api/share/{SHARE_TOKEN}")
         assert resp.status_code == 404
 
-    def test_not_found_has_detail(self, mock_db):
+    def test_not_found_has_detail(self, repo):
         resp = client.get(f"/api/share/{SHARE_TOKEN}")
         assert "detail" in resp.json()
 
-    def test_response_has_expected_fields(self, mock_db_with_sim):
+    def test_response_has_expected_fields(self, repo_with_sim):
         data = client.get(f"/api/share/{SHARE_TOKEN}").json()
         for field in ("id", "created_at", "result"):
             assert field in data, f"missing field: {field}"
 
-    def test_expired_token_returns_404(self):
-        expired = {
-            **SAMPLE_SIM_WITH_TOKEN,
-            "share_token_expires_at": (datetime.now(UTC) - timedelta(days=1)).isoformat(),
-        }
-        db = make_db_mock(rows=[expired])
-        app.dependency_overrides[get_db] = lambda: db
-        try:
-            resp = client.get(f"/api/share/{SHARE_TOKEN}")
-            assert resp.status_code == 404
-        finally:
-            app.dependency_overrides.clear()
+    def test_expired_token_returns_404(self, repo_with_token_sim):
+        self._expire(repo_with_token_sim, timedelta(days=-1))
+        assert client.get(f"/api/share/{SHARE_TOKEN}").status_code == 404
 
-    def test_future_expiry_token_returns_200(self):
-        valid = {
-            **SAMPLE_SIM_WITH_TOKEN,
-            "share_token_expires_at": (datetime.now(UTC) + timedelta(days=7)).isoformat(),
-        }
-        db = make_db_mock(rows=[valid])
-        app.dependency_overrides[get_db] = lambda: db
-        try:
-            resp = client.get(f"/api/share/{SHARE_TOKEN}")
-            assert resp.status_code == 200
-            assert "share_token_expires_at" not in resp.json()
-        finally:
-            app.dependency_overrides.clear()
+    def test_future_expiry_token_returns_200(self, repo_with_token_sim):
+        self._expire(repo_with_token_sim, timedelta(days=7))
+        resp = client.get(f"/api/share/{SHARE_TOKEN}")
+        assert resp.status_code == 200
+        assert "share_token_expires_at" not in resp.json()
 
-    def test_generate_rotates_expired_token(self):
-        expired = {
-            **SAMPLE_SIM_WITH_TOKEN,
-            "share_token_expires_at": (datetime.now(UTC) - timedelta(hours=1)).isoformat(),
-        }
-        db = make_db_mock(rows=[expired])
-        app.dependency_overrides[get_db] = lambda: db
-        try:
-            resp = client.post(f"/api/simulations/{SIM_ID}/share", headers={"Authorization": BEARER})
-            assert resp.status_code == 200
-            assert resp.json()["share_token"] != SHARE_TOKEN
-        finally:
-            app.dependency_overrides.clear()
+    def test_generate_rotates_expired_token(self, repo_with_token_sim):
+        self._expire(repo_with_token_sim, timedelta(hours=-1))
+        resp = client.post(f"/api/simulations/{SIM_ID}/share", headers={"Authorization": BEARER})
+        assert resp.status_code == 200
+        assert resp.json()["share_token"] != SHARE_TOKEN
 
+    @staticmethod
+    def _expire(repo, delay: timedelta) -> None:
+        row = repo.get_simulation.return_value
+        row["share_token_expires_at"] = (datetime.now(UTC) + delay).isoformat()

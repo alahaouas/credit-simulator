@@ -5,6 +5,7 @@ The database side of the migration from Supabase to Neon. **Production still run
 ## 1. Project
 
 - **Region:** AWS Europe (Frankfurt), `aws-eu-central-1`, next to the Vercel functions and Redis.
+- **Postgres:** 18. Keep the `postgres` image in `ci.yml` on the same major version.
 - **Add-ons:** none. Sign-in uses [Better Auth](https://www.better-auth.com/) inside the Next.js app, not Neon's managed version, whose package requires Next.js 16.
 - **Branches:** the default branch is production. Create a second one, `dev`, for local work and Vercel previews.
 
@@ -41,7 +42,7 @@ alter role credit_api with login password '<random password>';
 alter role credit_web with login password '<another random password>';
 ```
 
-Each service's connection string is Neon's **pooled** one, with the role's name and password instead of the owner's.
+The API reads its connection string from `DATABASE_URL`; `api/repo.py` holds all its queries. Each service's connection string is Neon's **pooled** one, with the role's name and password instead of the owner's.
 
 A new table is not accessible to either role until a migration grants it.
 

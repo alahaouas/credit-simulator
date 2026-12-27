@@ -10,14 +10,12 @@ from unittest.mock import MagicMock, patch
 import requests
 from fastapi.testclient import TestClient
 
-from api.db import get_db
 from api.main import app
 from credit_simulator.fetcher import fetch_rate as _fetch_rate
-from tests.api.conftest import BEARER, make_db_mock
+from tests.api.conftest import ALERT_ID, BEARER, USER_ID
 
 client = TestClient(app)
 
-ALERT_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 SAMPLE_ALERT = {
     "id": ALERT_ID,
     "country": "FR",
@@ -179,25 +177,20 @@ class TestAlertsRequiresAuth:
 
 
 class TestListAlerts:
-    def test_empty_list(self, mock_db):
+    def test_empty_list(self, repo):
         resp = client.get("/api/alerts", headers={"Authorization": BEARER})
         assert resp.status_code == 200
         assert resp.json()["alerts"] == []
 
-    def test_returns_alerts(self):
-        db = make_db_mock(rows=[SAMPLE_ALERT])
-        app.dependency_overrides[get_db] = lambda: db
-        try:
-            resp = client.get("/api/alerts", headers={"Authorization": BEARER})
-            assert resp.status_code == 200
-            assert len(resp.json()["alerts"]) == 1
-            assert resp.json()["alerts"][0]["country"] == "FR"
-        finally:
-            app.dependency_overrides.clear()
+    def test_returns_alerts(self, repo):
+        repo.list_alerts.return_value = [SAMPLE_ALERT]
+        resp = client.get("/api/alerts", headers={"Authorization": BEARER})
+        assert resp.status_code == 200
+        assert resp.json()["alerts"] == [SAMPLE_ALERT]
 
 
 class TestCreateAlert:
-    def test_valid_alert_returns_201(self, mock_db):
+    def test_valid_alert_returns_201(self, repo):
         resp = client.post(
             "/api/alerts",
             json={"country": "FR", "target_rate": "0.030"},
@@ -205,7 +198,7 @@ class TestCreateAlert:
         )
         assert resp.status_code == 201
 
-    def test_response_contains_country_and_rate(self, mock_db):
+    def test_response_contains_country_and_rate(self, repo):
         resp = client.post(
             "/api/alerts",
             json={"country": "DE", "target_rate": "0.025"},
@@ -216,7 +209,7 @@ class TestCreateAlert:
         assert body["target_rate"] == "0.025"
         assert body["active"] is True
 
-    def test_invalid_country_returns_422(self, mock_db):
+    def test_invalid_country_returns_422(self, repo):
         resp = client.post(
             "/api/alerts",
             json={"country": "ZZ", "target_rate": "0.030"},
@@ -224,7 +217,7 @@ class TestCreateAlert:
         )
         assert resp.status_code == 422
 
-    def test_country_without_live_source_returns_422(self, mock_db):
+    def test_country_without_live_source_returns_422(self, repo):
         resp = client.post(
             "/api/alerts",
             json={"country": "BE", "target_rate": "0.030"},
@@ -232,7 +225,7 @@ class TestCreateAlert:
         )
         assert resp.status_code == 422
 
-    def test_rate_above_1_returns_422(self, mock_db):
+    def test_rate_above_1_returns_422(self, repo):
         resp = client.post(
             "/api/alerts",
             json={"country": "FR", "target_rate": "3.5"},
@@ -240,7 +233,7 @@ class TestCreateAlert:
         )
         assert resp.status_code == 422
 
-    def test_rate_zero_returns_422(self, mock_db):
+    def test_rate_zero_returns_422(self, repo):
         resp = client.post(
             "/api/alerts",
             json={"country": "FR", "target_rate": "0"},
@@ -248,7 +241,7 @@ class TestCreateAlert:
         )
         assert resp.status_code == 422
 
-    def test_non_decimal_rate_returns_422(self, mock_db):
+    def test_non_decimal_rate_returns_422(self, repo):
         resp = client.post(
             "/api/alerts",
             json={"country": "FR", "target_rate": "abc"},
@@ -256,7 +249,7 @@ class TestCreateAlert:
         )
         assert resp.status_code == 422
 
-    def test_tiny_rate_formatted_without_scientific_notation(self, mock_db):
+    def test_tiny_rate_formatted_without_scientific_notation(self, repo):
         resp = client.post(
             "/api/alerts",
             json={"country": "FR", "target_rate": "0.0000001"},
@@ -265,33 +258,26 @@ class TestCreateAlert:
         assert resp.status_code == 201
         assert resp.json()["target_rate"] == "0.0000001"
 
-    def test_per_user_cap_returns_422(self):
+    def test_per_user_cap_returns_422(self, repo):
         from api.routes.alerts import MAX_ALERTS_PER_USER
 
-        existing = [{"id": f"a-{i}"} for i in range(MAX_ALERTS_PER_USER)]
-        db = make_db_mock(rows=existing)
-        app.dependency_overrides[get_db] = lambda: db
-        try:
-            resp = client.post(
-                "/api/alerts",
-                json={"country": "FR", "target_rate": "0.030"},
-                headers={"Authorization": BEARER},
-            )
-            assert resp.status_code == 422
-        finally:
-            app.dependency_overrides.clear()
+        repo.count_alerts.return_value = MAX_ALERTS_PER_USER
+        resp = client.post(
+            "/api/alerts",
+            json={"country": "FR", "target_rate": "0.030"},
+            headers={"Authorization": BEARER},
+        )
+        assert resp.status_code == 422
+        repo.create_alert.assert_not_called()
 
 
 class TestDeleteAlert:
-    def test_delete_existing_returns_204(self):
-        db = make_db_mock(rows=[SAMPLE_ALERT])
-        app.dependency_overrides[get_db] = lambda: db
-        try:
-            resp = client.delete(f"/api/alerts/{ALERT_ID}", headers={"Authorization": BEARER})
-            assert resp.status_code == 204
-        finally:
-            app.dependency_overrides.clear()
+    def test_delete_existing_returns_204(self, repo):
+        repo.delete_alert.return_value = True
+        resp = client.delete(f"/api/alerts/{ALERT_ID}", headers={"Authorization": BEARER})
+        assert resp.status_code == 204
+        repo.delete_alert.assert_called_once_with(USER_ID, ALERT_ID)
 
-    def test_delete_nonexistent_returns_404(self, mock_db):
+    def test_delete_nonexistent_returns_404(self, repo):
         resp = client.delete(f"/api/alerts/{ALERT_ID}", headers={"Authorization": BEARER})
         assert resp.status_code == 404

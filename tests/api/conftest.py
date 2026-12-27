@@ -1,14 +1,15 @@
-"""Shared fixtures for API tests that need a mocked Supabase client."""
+"""Shared fixtures for API tests: a stubbed sign-in and a stubbed data layer."""
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, create_autospec
 
 import pytest
 
-from api.db import get_db
+from api.db import get_auth_client, get_repo
 from api.limiter import limiter
 from api.main import app
 from api.rate_cache import clear_memory
+from api.repo import Repo
 
 
 @pytest.fixture(autouse=True)
@@ -27,6 +28,7 @@ def _reset_rate_limiter():
 USER_ID = "11111111-1111-1111-1111-111111111111"
 SIM_ID = "22222222-2222-2222-2222-222222222222"
 KEY_ID = "33333333-3333-3333-3333-333333333333"
+ALERT_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 BEARER = "Bearer test-token-abc"
 
 BASE = {
@@ -47,81 +49,13 @@ SAMPLE_SIM = {
     "name": "Brussels apartment",
     "tags": ["primary", "2026"],
     "share_token": None,
+    "share_token_expires_at": None,
 }
 
 SAMPLE_SIM_WITH_TOKEN = {
     **SAMPLE_SIM,
     "share_token": SHARE_TOKEN,
 }
-
-
-def make_db_mock(
-    *,
-    rows: list[dict] | None = None,
-    auth_fail: bool = False,
-    invalid_token: bool = False,
-    user_id: str = USER_ID,
-) -> MagicMock:
-    """Build a chained-call mock of the Supabase client used in tests.
-
-    auth_fail=True       — auth backend raises (simulates service outage → 503)
-    invalid_token=True   — auth backend returns no user (simulates bad/expired JWT → anonymous)
-    """
-    db = MagicMock()
-
-    if auth_fail:
-        db.auth.get_user.side_effect = Exception("auth backend unreachable")
-    elif invalid_token:
-        resp = MagicMock()
-        resp.user = None
-        db.auth.get_user.return_value = resp
-    else:
-        user = MagicMock()
-        user.user.id = user_id
-        db.auth.get_user.return_value = user
-
-    execute_result = MagicMock()
-    execute_result.data = rows if rows is not None else []
-
-    # Fluent chain: every query builder method returns the same chain object
-    # so any sequence of .select/.eq/.or_/.lt/.order/.limit/.update/... works.
-    chain = MagicMock()
-    for method in (
-        "select", "eq", "or_", "lt", "order", "limit",
-        "update", "delete", "upsert",
-    ):
-        getattr(chain, method).return_value = chain
-    chain.execute.return_value = execute_result
-    chain.insert.return_value.execute.return_value = MagicMock()
-
-    db.table.return_value = chain
-
-    return db
-
-
-@pytest.fixture
-def mock_db():
-    db = make_db_mock()
-    app.dependency_overrides[get_db] = lambda: db
-    yield db
-    app.dependency_overrides.clear()
-
-
-@pytest.fixture
-def mock_db_with_sim():
-    db = make_db_mock(rows=[SAMPLE_SIM])
-    app.dependency_overrides[get_db] = lambda: db
-    yield db
-    app.dependency_overrides.clear()
-
-
-@pytest.fixture
-def mock_db_with_token_sim():
-    """Simulation that already has a share_token set."""
-    db = make_db_mock(rows=[SAMPLE_SIM_WITH_TOKEN])
-    app.dependency_overrides[get_db] = lambda: db
-    yield db
-    app.dependency_overrides.clear()
 
 
 SAMPLE_KEY_ROW = {
@@ -132,10 +66,110 @@ SAMPLE_KEY_ROW = {
     "last_used_at": None,
 }
 
+EMPTY_STATS = {
+    "total_count": 0,
+    "avg_monthly_installment": None,
+    "avg_loan_duration_months": None,
+    "total_principal": None,
+    "avg_down_payment": None,
+}
+
+
+def make_auth_client(
+    *, error: Exception | None = None, invalid_token: bool = False, user_id: str = USER_ID
+) -> MagicMock:
+    """Stub of the Supabase client that verifies Bearer tokens.
+
+    error=...            — the auth backend raises
+    invalid_token=True   — the auth backend knows no such user (anonymous)
+    """
+    auth_client = MagicMock()
+    if error is not None:
+        auth_client.auth.get_user.side_effect = error
+    elif invalid_token:
+        auth_client.auth.get_user.return_value.user = None
+    else:
+        auth_client.auth.get_user.return_value.user.id = user_id
+    return auth_client
+
+
+def make_repo(**returns) -> MagicMock:
+    """Stub of a Repo holding no data; ``returns`` sets the result of some methods.
+
+    It rejects unknown methods and wrong arguments. The SQL itself is tested in tests/db.
+    """
+    repo = create_autospec(Repo, instance=True, spec_set=True)
+    defaults = {
+        "list_simulations": [],
+        "get_simulation": None,
+        "update_simulation_meta": None,
+        "delete_simulation": False,
+        "simulation_stats": EMPTY_STATS,
+        "set_share_token": False,
+        "find_shared_simulation": None,
+        "get_preferences": None,
+        "use_api_key": None,
+        "list_api_keys": [],
+        "count_api_keys": 0,
+        "delete_api_key": False,
+        "list_alerts": [],
+        "count_alerts": 0,
+        "delete_alert": False,
+    }
+    for name, value in {**defaults, **returns}.items():
+        getattr(repo, name).return_value = value
+    repo.create_api_key.side_effect = lambda user_id, *, name, key_hash, key_prefix: {
+        "id": KEY_ID,
+        "name": name,
+        "key_prefix": key_prefix,
+        "created_at": "2026-05-14T10:00:00+00:00",
+    }
+    repo.create_alert.side_effect = lambda user_id, *, country, target_rate: {
+        "id": ALERT_ID,
+        "country": country,
+        "target_rate": target_rate,
+        "active": True,
+        "created_at": "2026-05-17T09:00:00+00:00",
+        "last_notified_at": None,
+    }
+    return repo
+
 
 @pytest.fixture
-def mock_db_with_key():
-    db = make_db_mock(rows=[SAMPLE_KEY_ROW])
-    app.dependency_overrides[get_db] = lambda: db
-    yield db
+def auth_client():
+    """A signed-in user: any Bearer token is accepted as USER_ID."""
+    stub = make_auth_client()
+    app.dependency_overrides[get_auth_client] = lambda: stub
+    yield stub
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def repo(auth_client):
+    """A signed-in user without any data. Tests set the return values they need."""
+    stub = make_repo()
+    app.dependency_overrides[get_repo] = lambda: stub
+    return stub
+
+
+def _with_simulation(repo, row: dict):
+    repo.list_simulations.return_value = [row]
+    repo.get_simulation.return_value = row
+    repo.update_simulation_meta.return_value = row
+    repo.delete_simulation.return_value = True
+    repo.set_share_token.return_value = True
+    repo.find_shared_simulation.side_effect = lambda token: {
+        key: row[key] for key in ("id", "created_at", "name", "result", "share_token_expires_at")
+    }
+    return repo
+
+
+@pytest.fixture
+def repo_with_sim(repo):
+    return _with_simulation(repo, dict(SAMPLE_SIM))
+
+
+@pytest.fixture
+def repo_with_token_sim(repo):
+    """Simulation that already has a share_token set."""
+    return _with_simulation(repo, dict(SAMPLE_SIM_WITH_TOKEN))
