@@ -3,12 +3,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
 
-from credit_simulator.fetcher import FetchError, fetch_rate, has_live_source
+from credit_simulator.fetcher import FetchError, has_live_source
 from credit_simulator.profiles import SUPPORTED_COUNTRIES, get_profile
 
 from ..limiter import limiter
 from ..models import CountryProfileResponse, ProfilesListResponse, RefreshRateResponse
-from ..rate_cache import lookup_rate, store_rate
+from ..rate_cache import live_rate
 
 router = APIRouter()
 
@@ -73,14 +73,8 @@ def refresh_country_rate(request: Request, country: str) -> dict:
             ),
         )
 
-    rate, stale = lookup_rate(code)
-    if rate is None:
-        fetch_rate.cache_clear()
-        try:
-            rate = fetch_rate(code)
-            store_rate(code, rate)
-        except FetchError as exc:
-            if stale is None:
-                raise HTTPException(status_code=422, detail=str(exc)) from exc
-            rate = stale
+    try:
+        rate = live_rate(code)
+    except FetchError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"country": code, "annual_rate_average": str(rate)}

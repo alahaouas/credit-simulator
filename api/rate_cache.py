@@ -18,6 +18,8 @@ import redis
 from redis.backoff import NoBackoff
 from redis.retry import Retry
 
+from credit_simulator.fetcher import FetchError, fetch_rate
+
 from .limiter import _storage_uri
 
 logger = logging.getLogger(__name__)
@@ -103,6 +105,25 @@ def store_rate(country: str, rate: Decimal) -> None:
             store.set(_KEY_PREFIX + country, value, ex=STALE_SECONDS)
     except (redis.RedisError, ValueError) as exc:
         logger.warning("live-rate cache write failed: %s", type(exc).__name__)
+
+
+def live_rate(country: str, *, allow_stale: bool = True) -> Decimal:
+    """Return the cached rate if it is fresh, else fetch it.
+
+    If the source fails, return the last rate known when *allow_stale*, else raise FetchError.
+    """
+    rate, stale = lookup_rate(country)
+    if rate is not None:
+        return rate
+    fetch_rate.cache_clear()
+    try:
+        rate = fetch_rate(country)
+    except FetchError:
+        if allow_stale and stale is not None:
+            return stale
+        raise
+    store_rate(country, rate)
+    return rate
 
 
 def clear_memory() -> None:

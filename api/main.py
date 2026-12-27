@@ -13,7 +13,7 @@ from slowapi.errors import RateLimitExceeded
 
 from .constants import DEFAULT_CORS_ORIGINS
 from .limiter import limiter
-from .routes import alerts, api_keys, history, preferences, profiles, share, simulate
+from .routes import alerts, api_keys, history, internal, preferences, profiles, share, simulate
 
 logger = logging.getLogger(__name__)
 
@@ -89,3 +89,4 @@ app.include_router(preferences.router, prefix="/api")
 app.include_router(api_keys.router, prefix="/api")
 app.include_router(profiles.router, prefix="/api")
 app.include_router(alerts.router, prefix="/api")
+app.include_router(internal.router, prefix="/api")

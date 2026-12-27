@@ -10,20 +10,22 @@ These need access to a dashboard, or a check on the live site. No pull request c
 
 ### Keep the live site up
 
-- [x] **Re-enable "Supabase Keep-Alive".** Done on 2026-12-27; it runs daily. Supabase pauses a free project after a week without activity, and GitHub disables scheduled workflows after 60 days without repository activity, so re-enable it after a long quiet period.
-- [x] **Restore the Supabase project** `dqfdjtrcxobhwdnxmorh`. Done on 2026-12-27: the live API reads from it again.
 - [x] **Reinstall Upstash Redis and redeploy.** Done on 2026-12-27: free plan, Frankfurt, database `credit-simulator-ratelimit`.
 
-### Deployments
+### Move to Neon
 
-- [ ] **Re-enable and run "Deploy to Supabase"** (GitHub → Actions). It is disabled and last ran on 2026-09-10. Until it runs, the rate-alert fixes and the migration `010_simulation_stats_rpc.sql` are not live.
-- [ ] **Allow `/auth/callback**` in Supabase** (Auth → URL Configuration → Redirect URLs), needed before any page links to `/auth?next=...`. See [`docs/supabase-setup.md`](docs/supabase-setup.md).
+The plan is in [`docs/neon-migration-plan.md`](docs/neon-migration-plan.md) (phase 5), the settings in [`docs/deployment.md`](docs/deployment.md).
+
+- [ ] **Create the mailbox** that sends the sign-in links and the rate alerts.
+- [ ] **Set the passwords** of `credit_api` and `credit_web` in Neon ([`docs/neon-setup.md`](docs/neon-setup.md)).
+- [ ] **Add the variables in Vercel**, and the `CRON_SECRET` secret in GitHub.
+- [ ] **Once production has run on Neon for two weeks:** delete the `SUPABASE_*` variables in Vercel, the `SUPABASE_*` secrets in GitHub, and the Supabase project. The last one cannot be undone.
 
 ### Checks on the live site
 
 - [ ] **History:** sign in, run a simulation from the form, and check that it appears in `/history`.
 - [ ] **Share links:** share that simulation, reload `/history`, and check that the link and its Revoke button are still there.
-- [ ] **Rate alerts:** after the Supabase deploy, read the `rate-alerts` function's logs after its next daily run (09:00 UTC).
+- [ ] **Rate alerts:** run the "Rate alerts" workflow by hand (GitHub → Actions) and read its result. See [`docs/rate-alerts.md`](docs/rate-alerts.md).
 - [ ] **Dependabot:** on the next patch or minor pull request, check that the auto-merge workflow runs and that GitHub accepts the merge.
 
 ### Decisions
@@ -45,8 +47,6 @@ These need access to a dashboard, or a check on the live site. No pull request c
 
 - [x] **Add unit tests for client-side financial calculators** — `web/lib/calculators.ts`, `web/lib/calculators.test.ts`
   - Extracted pure math from `EarlyRepaymentPanel`, `RefinancingBreakEvenPanel`, `OpportunityCostPanel`, and `PurchaseTaxPanel` into `web/lib/calculators.ts` with `node --test` unit tests (`npm run test:unit` in CI).
-- [x] **Test the Supabase Edge Function handler** — [`supabase/functions/rate-alerts/handler.ts`](supabase/functions/rate-alerts/handler.ts), [`supabase/functions/rate-alerts/handler.test.ts`](supabase/functions/rate-alerts/handler.test.ts)
-  - Extracted dependency-injected `createRateAlertsHandler` from `index.ts` and covered auth rejection, 500 error masking, cooldown skipping, no-email-no-cooldown, per-alert error isolation, and rate/user deduplication under `node --test` in CI.
 - [ ] **Track `slowapi` Python 3.16 deprecation warning**
   - `slowapi` calls `asyncio.iscoroutinefunction` (deprecated since Python 3.14, slated for removal in 3.16); upgrade once an upstream fix lands. See [`docs/rate-limiting.md`](docs/rate-limiting.md).
 
@@ -63,7 +63,7 @@ These need access to a dashboard, or a check on the live site. No pull request c
 
 ## Global Code Review Backlog (December 2026 — Pass 2)
 
-Tracked follow-up items from the deep-dive global review across `src/credit_simulator/`, `api/`, `supabase/functions/`, and `web/`.
+Tracked follow-up items from the deep-dive global review across `src/credit_simulator/`, `api/`, and `web/`.
 
 ### Bugs & Code Improvements
 
@@ -101,7 +101,7 @@ Tracked follow-up items from the deep-dive global review across `src/credit_simu
 
 - [x] **Wire `/preferences` into `/simulate` and `/results`** — [`web/app/preferences/page.tsx`](web/app/preferences/page.tsx), [`web/components/SimulatorForm.tsx`](web/components/SimulatorForm.tsx), [`web/app/results/page.tsx`](web/app/results/page.tsx)
   - Load `default_country`, `default_optimization_preference`, and `currency_display` for signed-in users so saved preferences take effect.
-- [ ] **Resolve Belgium (`BE`) rate alert dead end** — [`web/app/alerts/page.tsx`](web/app/alerts/page.tsx), [`src/credit_simulator/fetcher.py`](src/credit_simulator/fetcher.py), [`supabase/functions/rate-alerts/index.ts`](supabase/functions/rate-alerts/index.ts)
+- [ ] **Resolve Belgium (`BE`) rate alert dead end** — [`web/app/alerts/page.tsx`](web/app/alerts/page.tsx), [`src/credit_simulator/fetcher.py`](src/credit_simulator/fetcher.py)
   - Add an ECB MIR live rate source for `BE` (matching `DE`/`FR`/`ES`/`IT`/`NL`) or disable unsupported countries in `/alerts`.
 - [x] **Expose missing `SimulateRequest` inputs in `SimulatorForm`** — [`web/components/SimulatorForm.tsx`](web/components/SimulatorForm.tsx)
   - Add optional advanced inputs for `purchase_taxes`, `fixed_loan_duration_months`, `max_monthly_payment`, `preferred_down_payment`, and `opportunity_cost_rate`.

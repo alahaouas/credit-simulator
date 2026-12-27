@@ -11,7 +11,8 @@ Status: in progress · started 2026-12-27
 > - **Emails** go through SMTP, from a mailbox on the owner's domain, instead of Resend (which stores its data in the United States). This also applies to the rate alerts of Phase 4.
 > - **Variables of Phase 5:** `DATABASE_URL`, `DATABASE_URL_WEB`, `BETTER_AUTH_SECRET`, `SMTP_*`, `EMAIL_FROM`, `CRON_SECRET`, `FRED_API_KEY`. See [deployment.md](deployment.md).
 > - **Before the switch of Phase 5**, bring the migrations that exist only on `neon-migration` (003 and later) to `main` in a PR of their own, so that Deploy to Neon applies them before the new code needs them.
-> - **Done:** Phase 1 ([#296](https://github.com/alahaouas/credit-simulator/pull/296)), Phase 2 ([#297](https://github.com/alahaouas/credit-simulator/pull/297)).
+> - **Done:** Phase 1 ([#296](https://github.com/alahaouas/credit-simulator/pull/296)), Phase 2 ([#297](https://github.com/alahaouas/credit-simulator/pull/297)), Phase 3 ([#298](https://github.com/alahaouas/credit-simulator/pull/298)).
+> - **Phase 4 as built:** [rate-alerts.md](rate-alerts.md). The same PR removes the Supabase folder, workflows and docs from `neon-migration`, so the files linked below exist only on `main` until the switch.
 
 ## 1. Objectives & Constraints
 
@@ -284,7 +285,7 @@ Rehearse steps 3 to 6 once against the Neon `dev` branch.
 
 ### Phase 6 — Cleanup (PR 5 — 0.5 day, after cut-over is verified)
 - Remove `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from Vercel.
-- Delete `supabase/` directory, `.github/workflows/deploy-supabase.yml`, `.github/workflows/supabase-keepalive.yml`, and [`docs/supabase-setup.md`](supabase-setup.md).
+- *(Done with Phase 4.)* Delete `supabase/` directory, `.github/workflows/deploy-supabase.yml`, `.github/workflows/supabase-keepalive.yml`, and [`docs/supabase-setup.md`](supabase-setup.md).
 - Update [`CLAUDE.md`](../CLAUDE.md), [`docs/deployment.md`](deployment.md), [`docs/security-headers.md`](security-headers.md), [`docs/api.md`](api.md), [`docs/rate-limiting.md`](rate-limiting.md), [`TODO.md`](../TODO.md), and [`README.md`](../README.md).
 - Pause (do not delete) Supabase project `dqfdjtrcxobhwdnxmorh`.
 
@@ -319,7 +320,7 @@ Rehearse steps 3 to 6 once against the Neon `dev` branch.
 4. Copy the changes made on Neon since the cut-over back to Supabase, replacing the ids through `user_id_map` (Option A):
    - **new and changed rows**, in all four tables;
    - **deleted rows**, by comparing ids with the export. This matters most for `api_keys`: otherwise a key revoked since the cut-over works again.
-5. Check that `supabase-keepalive.yml` is still enabled.
+5. Check that the workflow "Supabase Keep-Alive", which the revert brings back, is enabled.
 
 ---
 
