@@ -31,7 +31,8 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 
 @app.exception_handler(psycopg.OperationalError)
-def database_unreachable(request: Request, exc: psycopg.OperationalError) -> JSONResponse:
+@app.exception_handler(psycopg.InterfaceError)
+def database_unreachable(request: Request, exc: psycopg.Error) -> JSONResponse:
     # Type only: the message can contain the host and the role.
     logger.error("database unreachable: %s", type(exc).__name__)
     return JSONResponse(status_code=503, content={"detail": "Database unavailable"})

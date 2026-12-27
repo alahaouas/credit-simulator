@@ -36,20 +36,23 @@ def list_simulations(
     cursor: str | None = Query(None),
     limit: int = Query(20, ge=1, le=100),
 ) -> dict:
+    before_cursor: str | None = None
     if cursor is not None:
         # Unencoded `+` in URL query strings decodes to a space before the TZ offset.
         normalized_cursor = re.sub(r" (\d{2}:\d{2})$", r"+\1", cursor.strip())
         try:
-            datetime.fromisoformat(normalized_cursor.replace("Z", "+00:00"))
+            parsed_cursor = datetime.fromisoformat(normalized_cursor.replace("Z", "+00:00"))
         except ValueError as exc:
             raise HTTPException(
                 status_code=422, detail="cursor must be a valid ISO-8601 timestamp"
             ) from exc
-        cursor = normalized_cursor
+        # Re-emit canonical ISO-8601 so Python-accepted forms like week dates ("2026-W01-1")
+        # never reach Postgres raw and trigger InvalidDatetimeFormat.
+        before_cursor = parsed_cursor.isoformat()
 
     safe = re.sub(r"[^\w\s-]", "", search.strip()) if search else None
     # One row more than asked: it tells whether there is a next page.
-    rows = repo.list_simulations(user_id, search=safe, before=cursor, limit=limit + 1)
+    rows = repo.list_simulations(user_id, search=safe, before=before_cursor, limit=limit + 1)
     if len(rows) > limit:
         next_cursor = rows[limit - 1]["created_at"]
         rows = rows[:limit]
