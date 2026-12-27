@@ -100,6 +100,8 @@ test('sign-in endpoints the site does not use are not reachable', async ({ reque
   expect((await request.post('/api/auth/sign-up/email', { data: {} })).status()).toBe(404)
 })
 
-test('without a database, sign-in answers 503', async ({ request }) => {
-  expect((await request.get('/api/auth/token')).status()).toBe(503)
+test('a signed-out visitor is told so even without a database; signing in answers 503', async ({ request }) => {
+  expect((await request.get('/api/auth/token')).status()).toBe(401)
+  const link = await request.post('/api/auth/sign-in/magic-link', { data: { email: 'user@example.com' } })
+  expect(link.status()).toBe(503)
 })

@@ -1,6 +1,7 @@
 // Better Auth configuration. Server only: app/api/auth/[...path]/route.ts is the one user.
 import { betterAuth } from 'better-auth'
 import { APIError } from 'better-auth/api'
+import { getSessionCookie } from 'better-auth/cookies'
 import { jwt, magicLink } from 'better-auth/plugins'
 import type { Pool } from 'pg'
 import { magicLinkEmail, type Email } from './magicLinkEmail.ts'
@@ -40,8 +41,7 @@ export function createAuth({ pool, secret, baseURL, trustedOrigins, sendEmail }:
       enabled: true,
       // Memory is not shared between serverless instances.
       storage: 'database',
-      // Without a session cookie these two would otherwise query the database only to
-      // count the call, for every anonymous simulation.
+      // Useless without a valid session cookie: not worth a query to count each call.
       customRules: { '/token': false, '/sign-out': false },
     },
     plugins: [
@@ -107,7 +107,20 @@ const ENDPOINTS = new Set([
   'POST sign-out',
 ])
 
-/** Better Auth has many more endpoints; the site only exposes the ones it uses. */
-export function isExposed(method: string, pathname: string): boolean {
-  return ENDPOINTS.has(`${method} ${pathname.replace(/^\/api\/auth\//, '')}`)
+/**
+ * What can be answered without Better Auth, or null.
+ *
+ * - It has many more endpoints than the site uses: the others do not exist here.
+ * - A visitor without a session cookie is signed out. Better Auth would open a database
+ *   connection to say so, and every anonymous simulation asks.
+ */
+export function answerEarly(request: Request): Response | null {
+  const endpoint = new URL(request.url).pathname.replace(/^\/api\/auth\//, '')
+  if (!ENDPOINTS.has(`${request.method} ${endpoint}`)) {
+    return Response.json({ detail: 'Not found' }, { status: 404 })
+  }
+  if (endpoint === 'token' && !getSessionCookie(request)) {
+    return Response.json({ detail: 'Not signed in' }, { status: 401 })
+  }
+  return null
 }

@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer'
 import { Pool } from 'pg'
-import { authOrigins, createAuth, isExposed } from '@/lib/auth-server'
+import { answerEarly, authOrigins, createAuth } from '@/lib/auth-server'
 import type { Email } from '@/lib/magicLinkEmail'
 
 export const dynamic = 'force-dynamic'
@@ -53,9 +53,8 @@ function build() {
 let auth: ReturnType<typeof build> | undefined
 
 async function handle(request: Request): Promise<Response> {
-  if (!isExposed(request.method, new URL(request.url).pathname)) {
-    return Response.json({ detail: 'Not found' }, { status: 404 })
-  }
+  const early = answerEarly(request)
+  if (early) return early
   try {
     auth ??= build()
   } catch (err) {

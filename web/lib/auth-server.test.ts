@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { after, before, beforeEach, describe, it } from 'node:test'
 import { getMigrations } from 'better-auth/db/migration'
 import { Pool } from 'pg'
-import { authOrigins, createAuth, isExposed } from './auth-server.ts'
+import { answerEarly, authOrigins, createAuth } from './auth-server.ts'
 import type { Email } from './magicLinkEmail.ts'
 
 const ORIGIN = 'https://simulator.example'
@@ -165,19 +165,6 @@ describe('sign-in server', { skip: serverUrl ? false : 'TEST_DATABASE_URL is not
     assert.equal(sent.length, 5)
   })
 
-  it('does not touch the database for a visitor who is signed out', async () => {
-    const unused = new Pool({ connectionString: 'postgresql://nobody@127.0.0.1:1/none' })
-    const other = createAuth({
-      pool: unused,
-      secret: 'test-secret-test-secret-test-secret',
-      baseURL: ORIGIN,
-      sendEmail: async () => {},
-    })
-    const res = await other.handler(new Request(`${ORIGIN}/api/auth/token`))
-    assert.equal(res.status, 401)
-    assert.equal(unused.totalCount, 0)
-  })
-
   it('writes the email in the language of the page', async () => {
     await requestLink('fr@example.com', { metadata: { locale: 'fr' } })
     await requestLink('en@example.com', { metadata: { locale: '<b>' } })
@@ -186,14 +173,25 @@ describe('sign-in server', { skip: serverUrl ? false : 'TEST_DATABASE_URL is not
   })
 })
 
-describe('isExposed', () => {
+describe('answerEarly', () => {
+  const answer = (method: string, path: string, cookie?: string) =>
+    answerEarly(new Request(`${ORIGIN}/api/auth/${path}`, { method, headers: cookie ? { cookie } : {} }))?.status
+
   it('lets only the endpoints of the site through', () => {
-    assert.ok(isExposed('GET', '/api/auth/token'))
-    assert.ok(isExposed('POST', '/api/auth/sign-in/magic-link'))
-    assert.ok(!isExposed('POST', '/api/auth/token'))
-    assert.ok(!isExposed('POST', '/api/auth/sign-up/email'))
-    assert.ok(!isExposed('GET', '/api/auth/token/'))
-    assert.ok(!isExposed('GET', '/api/auth/x/../token'))
+    assert.equal(answer('POST', 'sign-in/magic-link'), undefined)
+    assert.equal(answer('GET', 'magic-link/verify?token=x'), undefined)
+    assert.equal(answer('POST', 'sign-out'), undefined)
+    assert.equal(answer('POST', 'token'), 404)
+    assert.equal(answer('POST', 'sign-up/email'), 404)
+    assert.equal(answer('GET', 'token/'), 404)
+    assert.equal(answer('GET', 'get-session'), 404)
+  })
+
+  it('answers a visitor without a session, who needs neither Better Auth nor the database', () => {
+    assert.equal(answer('GET', 'token'), 401)
+    assert.equal(answer('GET', 'token', 'other=1'), 401)
+    assert.equal(answer('GET', 'token', '__Secure-better-auth.session_token=x'), undefined)
+    assert.equal(answer('GET', 'token', 'better-auth.session_token=x'), undefined)
   })
 })
 
