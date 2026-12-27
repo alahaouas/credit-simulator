@@ -57,7 +57,15 @@ export default function RatesPage() {
       const res = await refreshRate(code)
       setProfiles(prev => ({
         ...prev,
-        [code]: { ...prev[code], annual_rate_average: res.annual_rate_average },
+        [code]: {
+          ...prev[code],
+          annual_rate_average: res.annual_rate_average,
+          // A stored best rate above the live average is out of date.
+          annual_rate_best:
+            parseFloat(res.annual_rate_average) < parseFloat(prev[code].annual_rate_best)
+              ? res.annual_rate_average
+              : prev[code].annual_rate_best,
+        },
       }))
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : t('rates.refresh_error')

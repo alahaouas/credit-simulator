@@ -288,3 +288,27 @@ class TestRateBoundsAndClamping:
             ltv_rate_tiers=(LtvRateTier(Decimal("0.80"), Decimal("-0.0050")),),
         )
         assert p.rate_for_ltv(Decimal("0.70"), "average") == Decimal("0")
+
+
+class TestApplyLiveAverage:
+    def test_best_rate_is_kept_when_below_the_average(self):
+        store = SessionProfileStore()
+        best = store.get_annual_rate("FR", "best")
+        store.apply_live_average("FR", best + Decimal("0.001"))
+        assert store.get_annual_rate("FR", "average") == best + Decimal("0.001")
+        assert store.get_annual_rate("FR", "best") == best
+
+    def test_outdated_best_rate_is_lowered_to_the_average(self):
+        store = SessionProfileStore()
+        live = store.get_annual_rate("ES", "best") - Decimal("0.001")
+        store.apply_live_average("ES", live)
+        assert store.get_annual_rate("ES", "average") == live
+        assert store.get_annual_rate("ES", "best") == live
+        assert not store.is_annual_rate_manually_set("ES", "best")
+
+    def test_best_rate_set_by_the_user_is_not_changed(self):
+        store = SessionProfileStore()
+        store.set_annual_rate("ES", "best", Decimal("0.03"), manual=True)
+        with pytest.raises(ValueError, match="best"):
+            store.apply_live_average("ES", Decimal("0.027"))
+        assert store.get_annual_rate("ES", "best") == Decimal("0.03")
