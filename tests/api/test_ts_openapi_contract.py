@@ -51,6 +51,7 @@ UNMAPPED_SCHEMAS = {
     "SharedSimulationResponse": "inline type of getSharedSimulation, checked separately below",
     "ShareTokenResponse": "generateShareToken only reads share_token",
     "RefreshRateResponse": "inline type of refreshRate",
+    "HealthResponse": "for uptime monitors, not called by the website",
     "AlertListResponse": "inline type of listAlerts, a list of the mapped RateAlert",
 }
 
