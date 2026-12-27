@@ -166,22 +166,16 @@ describe('sign-in server', { skip: serverUrl ? false : 'TEST_DATABASE_URL is not
   })
 
   it('does not touch the database for a visitor who is signed out', async () => {
-    const queries: unknown[] = []
-    const spied = new Proxy(web, {
-      get(target, key, receiver) {
-        if (key === 'query' || key === 'connect') queries.push(key)
-        return Reflect.get(target, key, receiver)
-      },
-    })
+    const unused = new Pool({ connectionString: 'postgresql://nobody@127.0.0.1:1/none' })
     const other = createAuth({
-      pool: spied,
+      pool: unused,
       secret: 'test-secret-test-secret-test-secret',
       baseURL: ORIGIN,
       sendEmail: async () => {},
     })
     const res = await other.handler(new Request(`${ORIGIN}/api/auth/token`))
     assert.equal(res.status, 401)
-    assert.deepEqual(queries, [])
+    assert.equal(unused.totalCount, 0)
   })
 
   it('writes the email in the language of the page', async () => {

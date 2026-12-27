@@ -1,6 +1,10 @@
 """Tests for api/tokens.py, with real Ed25519 signatures."""
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import json
 import time
 
 import jwt
@@ -41,10 +45,16 @@ def test_signature_of_another_key_is_refused():
 @pytest.mark.parametrize("algorithm", ["none", "HS256"])
 def test_other_algorithms_are_refused(algorithm):
     """The public key must not be usable as an HMAC secret, nor the signature left out."""
-    secret = None if algorithm == "none" else SIGNING_KEY_ROW["publicKey"]
-    claims = jwt.decode(make_token(), options={"verify_signature": False})
-    forged = jwt.encode(claims, secret, algorithm=algorithm, headers={"kid": SIGNING_KEY_ROW["id"]})
-    assert verify_token(forged, make_repo()) is None
+
+    def encode(data: bytes) -> str:
+        return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+    # By hand: PyJWT refuses to sign with a public key.
+    header = encode(json.dumps({"alg": algorithm, "kid": SIGNING_KEY_ROW["id"]}).encode())
+    signed = f"{header}.{make_token().split('.')[1]}"
+    secret = SIGNING_KEY_ROW["publicKey"].encode()
+    signature = b"" if algorithm == "none" else hmac.digest(secret, signed.encode(), hashlib.sha256)
+    assert verify_token(f"{signed}.{encode(signature)}", make_repo()) is None
 
 
 @pytest.mark.parametrize("token", ["", "abc", "a.b.c", "é.é.é", make_token(kid=None)])
