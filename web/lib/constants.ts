@@ -12,6 +12,10 @@ export const TOUR_DONE_KEY = 'credit_simulator_tour_done'
 export const COUNTRIES = ['BE', 'FR', 'DE', 'ES', 'IT', 'PT', 'GB', 'US'] as const
 export type Country = (typeof COUNTRIES)[number]
 
+// Countries with an automated live rate source (ECB / BoE / FRED).
+// Mirrors LIVE_RATE_COUNTRIES in src/credit_simulator/fetcher.py.
+export const LIVE_RATE_COUNTRIES: readonly Country[] = ['FR', 'DE', 'ES', 'IT', 'PT', 'GB', 'US'] as const
+
 export const OPTIMIZATION_PREFERENCES = [
   'balanced',
   'minimize_total_cost',

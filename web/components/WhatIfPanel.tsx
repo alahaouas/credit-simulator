@@ -33,6 +33,7 @@ export default function WhatIfPanel({ original, originalRequest, currency }: Pro
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const requestSeqRef = useRef(0)
 
   const isDirty =
     parseFloat(tweaks.rate) !== parseFloat(origRate) ||
@@ -40,8 +41,10 @@ export default function WhatIfPanel({ original, originalRequest, currency }: Pro
     parseFloat(tweaks.down_payment) !== parseFloat(origDownPayment)
 
   function reset() {
+    requestSeqRef.current += 1
     setTweaks({ rate: origRate, duration: origDuration, down_payment: origDownPayment })
     setTweaked(null)
+    setLoading(false)
     setError(null)
   }
 
@@ -58,13 +61,22 @@ export default function WhatIfPanel({ original, originalRequest, currency }: Pro
       dpNum !== parseFloat(origDownPayment)
 
     if (!dirty) {
+      requestSeqRef.current += 1
       setTweaked(null)
+      setLoading(false)
       return
     }
 
-    timerRef.current = setTimeout(async () => {
-      if (isNaN(rateNum) || isNaN(durationNum) || isNaN(dpNum)) return
+    // The previous request was cancelled by the cleanup below, so nothing else would
+    // clear its spinner while the field is empty.
+    if (isNaN(rateNum) || isNaN(durationNum) || isNaN(dpNum)) {
+      setLoading(false)
+      return
+    }
 
+    let cancelled = false
+    timerRef.current = setTimeout(async () => {
+      const seq = ++requestSeqRef.current
       setLoading(true)
       setError(null)
       try {
@@ -78,15 +90,22 @@ export default function WhatIfPanel({ original, originalRequest, currency }: Pro
         }
         // No token on purpose: the API would save every tweak to the user's history.
         const res = await simulate(req)
-        setTweaked(res)
+        if (!cancelled && seq === requestSeqRef.current) {
+          setTweaked(res)
+        }
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : t('whatif.error'))
+        if (!cancelled && seq === requestSeqRef.current) {
+          setError(e instanceof ApiError ? e.message : t('whatif.error'))
+        }
       } finally {
-        setLoading(false)
+        if (!cancelled && seq === requestSeqRef.current) {
+          setLoading(false)
+        }
       }
     }, 600)
 
     return () => {
+      cancelled = true
       if (timerRef.current) clearTimeout(timerRef.current)
     }
   }, [tweaks, originalRequest, origRate, origDuration, origDownPayment, t])
@@ -150,7 +169,7 @@ export default function WhatIfPanel({ original, originalRequest, currency }: Pro
             id="whatif-duration"
             type="number"
             min="12"
-            max="360"
+            max="600"
             step="12"
             value={tweaks.duration}
             onChange={e => setTweaks(s => ({ ...s, duration: e.target.value }))}

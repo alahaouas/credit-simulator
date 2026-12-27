@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import { listProfiles, refreshRate, CountryProfile, ApiError } from '@/lib/api'
+import { LIVE_RATE_COUNTRIES, type Country } from '@/lib/constants'
 import { useI18n } from '@/lib/i18n'
 import { DarkModeToggle } from '@/components/DarkModeToggle'
 import { LocaleToggle } from '@/components/LocaleToggle'
@@ -13,6 +14,16 @@ type SortKey = keyof Pick<
   'insurance_rate_average' | 'purchase_tax_rate' | 'min_down_payment_ratio' |
   'max_debt_ratio' | 'max_loan_duration_months'
 >
+
+const NUMERIC_SORT_KEYS = new Set<SortKey>([
+  'annual_rate_average',
+  'annual_rate_best',
+  'insurance_rate_average',
+  'purchase_tax_rate',
+  'min_down_payment_ratio',
+  'max_debt_ratio',
+  'max_loan_duration_months',
+])
 
 function pct(v: string) {
   return `${(parseFloat(v) * 100).toFixed(2)}%`
@@ -59,8 +70,10 @@ export default function RatesPage() {
   const sorted = Object.values(profiles).sort((a, b) => {
     const av = a[sortKey]
     const bv = b[sortKey]
-    if (typeof av === 'number' && typeof bv === 'number') {
-      return sortAsc ? av - bv : bv - av
+    if (NUMERIC_SORT_KEYS.has(sortKey)) {
+      const an = typeof av === 'number' ? av : parseFloat(String(av))
+      const bn = typeof bv === 'number' ? bv : parseFloat(String(bv))
+      return sortAsc ? an - bn : bn - an
     }
     return sortAsc
       ? String(av).localeCompare(String(bv))
@@ -125,7 +138,9 @@ export default function RatesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700 bg-white dark:bg-gray-900">
-                {sorted.map(p => (
+                {sorted.map(p => {
+                  const hasLive = p.has_live_source ?? LIVE_RATE_COUNTRIES.includes(p.code as Country)
+                  return (
                   <tr key={p.code} className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
                     <td className="px-3 py-2 font-semibold">{p.code}</td>
                     <td className="px-3 py-2 text-gray-500 dark:text-gray-400">{p.currency}</td>
@@ -136,9 +151,13 @@ export default function RatesPage() {
                     <td className="px-3 py-2 tabular-nums">{pct(p.min_down_payment_ratio)}</td>
                     <td className="px-3 py-2 tabular-nums">{pct(p.max_debt_ratio)}</td>
                     <td className="px-3 py-2 tabular-nums">{p.max_loan_duration_months}</td>
-                    <td className="px-3 py-2 text-gray-400 text-xs">{p.last_updated_date || t('rates.no_source')}</td>
+                    <td className="px-3 py-2 text-gray-400 text-xs">
+                      {p.last_updated_date || (hasLive ? t('rates.live_source') : t('rates.no_source'))}
+                    </td>
                     <td className="px-3 py-2 text-right">
-                      {refreshError[p.code] ? (
+                      {!hasLive ? (
+                        <span className="text-xs text-gray-400 dark:text-gray-500">{t('rates.no_source')}</span>
+                      ) : refreshError[p.code] ? (
                         <span className="text-xs text-red-500">{t('rates.refresh_error')}</span>
                       ) : (
                         <button
@@ -159,7 +178,8 @@ export default function RatesPage() {
                       )}
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>

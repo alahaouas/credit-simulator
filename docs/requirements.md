@@ -386,7 +386,7 @@ The system can retrieve the current average market interest rate from a public c
 
 | Country | Code | Source | Series / endpoint |
 |---|---|---|---|
-| Eurozone (BE, FR, DE, ES, IT, PT) | — | ECB Data Portal API | `GET https://data.ecb.europa.eu/api/v1/data/MIR/M.{CC}.B.A2C.F.R.A.2250.EUR.N?lastNObservations=1&format=jsondata` — no authentication required |
+| Eurozone (BE, FR, DE, ES, IT, PT) | — | ECB Data Portal API | `GET https://data-api.ecb.europa.eu/service/data/MIR/M.{CC}.B.A2C.F.R.A.2250.EUR.N?lastNObservations=1&format=jsondata` — no authentication required |
 | United Kingdom | `GB` | Bank of England Statistics API | Effective mortgage rate series (exact key TBD at implementation) |
 | United States | `US` | FRED API (Federal Reserve Bank of St. Louis) | Series `MORTGAGE30US` (30-year fixed, weekly) — free API key required |
 
