@@ -10,6 +10,7 @@ from __future__ import annotations
 import functools
 import json
 import logging
+import math
 import time
 from decimal import Decimal, InvalidOperation
 
@@ -48,27 +49,48 @@ def _shared_store() -> redis.Redis | None:
     return _client(url)
 
 
-def get_cached_rate(country: str, max_age: float) -> Decimal | None:
-    """Return the cached rate for *country* if it is at most *max_age* seconds old."""
-    oldest = time.time() - max_age
-    entry = _memory.get(country)
-    if entry is not None and entry[0] >= oldest:
-        return entry[1]
+def _read_shared(country: str) -> tuple[float, Decimal] | None:
     try:
         store = _shared_store()
         raw = store.get(_KEY_PREFIX + country) if store is not None else None
         if raw is None:
             return None
         data = json.loads(raw)
-        entry = (float(data["fetched_at"]), Decimal(data["rate"]))
+        fetched_at = float(data["fetched_at"])
+        rate = Decimal(data["rate"])
     except (redis.RedisError, ValueError, KeyError, TypeError, InvalidOperation) as exc:
         # Type only: a connection error's message can contain the host.
         logger.warning("live-rate cache read failed: %s", type(exc).__name__)
         return None
-    if entry[0] < oldest:
+    if (
+        not math.isfinite(fetched_at)
+        or not rate.is_finite()
+        or not (Decimal(0) < rate < Decimal(1))
+    ):
         return None
-    _memory[country] = entry
-    return entry[1]
+    return (fetched_at, rate)
+
+
+def lookup_rate(country: str) -> tuple[Decimal | None, Decimal | None]:
+    """Return ``(fresh, stale)`` cached rates for *country* using at most one Redis read.
+
+    *fresh* is set when a cached rate is at most ``FRESH_SECONDS`` old;
+    *stale* is set when a cached rate is at most ``STALE_SECONDS`` old.
+    """
+    now = time.time()
+    fresh_cutoff = now - FRESH_SECONDS
+    stale_cutoff = now - STALE_SECONDS
+    entry = _memory.get(country)
+    if entry is not None and entry[0] >= fresh_cutoff:
+        return entry[1], entry[1]
+    shared = _read_shared(country)
+    if shared is not None and (entry is None or shared[0] > entry[0]):
+        entry = shared
+        _memory[country] = entry
+    if entry is None or entry[0] < stale_cutoff:
+        return None, None
+    fresh = entry[1] if entry[0] >= fresh_cutoff else None
+    return fresh, entry[1]
 
 
 def store_rate(country: str, rate: Decimal) -> None:

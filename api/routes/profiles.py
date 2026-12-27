@@ -8,7 +8,7 @@ from credit_simulator.profiles import SUPPORTED_COUNTRIES, get_profile
 
 from ..limiter import limiter
 from ..models import CountryProfileResponse, ProfilesListResponse, RefreshRateResponse
-from ..rate_cache import FRESH_SECONDS, STALE_SECONDS, get_cached_rate, store_rate
+from ..rate_cache import lookup_rate, store_rate
 
 router = APIRouter()
 
@@ -64,15 +64,23 @@ def refresh_country_rate(request: Request, country: str) -> dict:
     code = country.upper()
     if code not in SUPPORTED_COUNTRIES:
         raise HTTPException(status_code=404, detail=f"Unsupported country '{code}'.")
+    if not has_live_source(code):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"No online data source configured for country '{code}'. "
+                "Please update the rate manually."
+            ),
+        )
 
-    rate = get_cached_rate(code, FRESH_SECONDS)
+    rate, stale = lookup_rate(code)
     if rate is None:
         fetch_rate.cache_clear()
         try:
             rate = fetch_rate(code)
             store_rate(code, rate)
         except FetchError as exc:
-            rate = get_cached_rate(code, STALE_SECONDS)
-            if rate is None:
+            if stale is None:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
+            rate = stale
     return {"country": code, "annual_rate_average": str(rate)}

@@ -21,8 +21,10 @@ class FakeRedis:
     def __init__(self):
         self.data: dict[str, str] = {}
         self.expiry: dict[str, int] = {}
+        self.get_calls = 0
 
     def get(self, key):
+        self.get_calls += 1
         return self.data.get(key)
 
     def set(self, key, value, ex):
@@ -81,10 +83,26 @@ def test_last_rate_is_served_when_the_source_fails(clock, shared):
     refresh(Decimal("0.039"))
     rate_cache.clear_memory()
     clock[0] += 13 * HOUR
+    shared.get_calls = 0
     resp, calls = refresh(error=FetchError("timed out"))
     assert resp.status_code == 200
     assert resp.json()["annual_rate_average"] == "0.039"
     assert calls == 1
+    assert shared.get_calls == 1
+
+
+def test_stale_fallback_prefers_newer_shared_entry_over_older_memory(clock, shared):
+    refresh(Decimal("0.039"))
+    clock[0] += 2 * 24 * HOUR
+    # Simulate another instance writing a fresher rate to Redis while this instance kept 0.039.
+    shared.data["live-rate:v1:FR"] = f'{{"fetched_at": {clock[0]}, "rate": "0.036"}}'
+    clock[0] += 24 * HOUR
+    shared.get_calls = 0
+    resp, calls = refresh(error=FetchError("timed out"))
+    assert resp.status_code == 200
+    assert resp.json()["annual_rate_average"] == "0.036"
+    assert calls == 1
+    assert shared.get_calls == 1
 
 
 def test_a_rate_older_than_7_days_is_not_served(clock, shared):
@@ -94,6 +112,14 @@ def test_a_rate_older_than_7_days_is_not_served(clock, shared):
     assert resp.status_code == 422
 
 
+def test_country_without_live_source_skips_cache_and_fetcher(shared):
+    with patch("api.routes.profiles.fetch_rate") as fetch:
+        resp = client.post("/api/profiles/BE/refresh")
+    assert resp.status_code == 422
+    assert shared.get_calls == 0
+    fetch.assert_not_called()
+
+
 def test_redis_failure_falls_back_to_the_source(monkeypatch):
     monkeypatch.setattr(rate_cache, "_shared_store", BrokenRedis)
     resp, calls = refresh(Decimal("0.039"))
@@ -101,10 +127,24 @@ def test_redis_failure_falls_back_to_the_source(monkeypatch):
     assert calls == 1
 
 
-@pytest.mark.parametrize("raw", ["not json", "{}", "[]", '{"fetched_at": 1, "rate": "x"}'])
-def test_unreadable_entry_is_a_miss(shared, raw):
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "not json",
+        "{}",
+        "[]",
+        '{"fetched_at": 1, "rate": "x"}',
+        '{"fetched_at": 1000000, "rate": "NaN"}',
+        '{"fetched_at": 1000000, "rate": "Infinity"}',
+        '{"fetched_at": 1000000, "rate": "-0.01"}',
+        '{"fetched_at": 1000000, "rate": "1.0"}',
+        '{"fetched_at": "nan", "rate": "0.039"}',
+        '{"fetched_at": 1e309, "rate": "0.039"}',
+    ],
+)
+def test_unreadable_entry_is_a_miss(clock, shared, raw):
     shared.data["live-rate:v1:FR"] = raw
-    assert rate_cache.get_cached_rate("FR", HOUR) is None
+    assert rate_cache.lookup_rate("FR") == (None, None)
 
 
 @pytest.mark.parametrize(

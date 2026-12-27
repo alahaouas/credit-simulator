@@ -74,7 +74,16 @@ export function createRateAlertsHandler(deps: RateAlertsDeps): (req: Request) =>
     // ECB answers could exceed the function's time limit.
     const countries = [...new Set(alerts.map((a) => a.country))]
     const rates: Record<string, number | null> = Object.fromEntries(
-      await Promise.all(countries.map(async (c) => [c, await deps.fetchRate(c)] as const)),
+      await Promise.all(
+        countries.map(async (c) => {
+          try {
+            return [c, await deps.fetchRate(c)] as const
+          } catch (err) {
+            logger.error(`Failed to fetch rate for ${c}:`, err)
+            return [c, null] as const
+          }
+        }),
+      ),
     )
 
     const nowMs = now()
