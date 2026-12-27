@@ -61,6 +61,11 @@ async function handle(request: Request): Promise<Response> {
     console.error('sign-in is not configured:', err instanceof Error ? err.message : err)
     return Response.json({ detail: 'Sign-in is not available' }, { status: 503 })
   }
+  // Not passed to Better Auth: it opens a database connection for every request, and a
+  // monitor calling every few minutes would keep Neon awake.
+  if (new URL(request.url).pathname === '/api/auth/ok') {
+    return Response.json({ status: 'ok' }, { headers: { 'Cache-Control': 'no-store' } })
+  }
   // The limits per address need the real one: without it, everybody would share a limit.
   if (process.env.VERCEL && !request.headers.get('x-real-ip')) {
     return Response.json({ detail: 'Cannot determine client address' }, { status: 503 })
