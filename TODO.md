@@ -8,12 +8,10 @@ Tracked follow-up items from the December 2026 codebase review (P0/P1 items were
 
 These need access to a dashboard, or a check on the live site. No pull request can do them.
 
-### Urgent: Supabase is unreachable
+### Keep the live site up
 
-- [ ] **Restore the Supabase project** `dqfdjtrcxobhwdnxmorh`. Its address no longer resolves, so sign-in, history, preferences, alerts, API keys and share links fail on the live site. Simulations work without signing in.
-  1. Supabase dashboard → open the project → **Restore**. Do it soon: a paused free project can only be restored for a limited time.
-  2. Free accounts have a limited number of active projects, so another one may have to be paused or upgraded first.
-  3. Re-enable "Supabase Keep-Alive" (GitHub → Actions). It last ran on 2026-10-03 and exists to prevent this pause.
+- [ ] **Re-enable "Supabase Keep-Alive"** (GitHub → Actions → Supabase Keep-Alive → Enable workflow). It is disabled and last ran on 2026-10-03. Supabase pauses a free project after a week without activity, which is what took sign-in, history, alerts and share links down in December 2026.
+- [x] **Restore the Supabase project** `dqfdjtrcxobhwdnxmorh`. Done on 2026-12-27: the live API reads from it again.
 - [x] **Reinstall Upstash Redis and redeploy.** Done on 2026-12-27: free plan, Frankfurt, database `credit-simulator-ratelimit`.
 
 ### Deployments
@@ -21,7 +19,7 @@ These need access to a dashboard, or a check on the live site. No pull request c
 - [ ] **Re-enable and run "Deploy to Supabase"** (GitHub → Actions). It is disabled and last ran on 2026-09-10. Until it runs, the rate-alert fixes and the migration `010_simulation_stats_rpc.sql` are not live.
 - [ ] **Allow `/auth/callback**` in Supabase** (Auth → URL Configuration → Redirect URLs), needed before any page links to `/auth?next=...`. See [`docs/supabase-setup.md`](docs/supabase-setup.md).
 
-### Checks on the live site, once Supabase is back
+### Checks on the live site
 
 - [ ] **History:** sign in, run a simulation from the form, and check that it appears in `/history`.
 - [ ] **Share links:** share that simulation, reload `/history`, and check that the link and its Revoke button are still there.
