@@ -61,10 +61,10 @@ class CountryProfile:
         base = self.annual_rate(quality)
         for tier in self.ltv_rate_tiers:
             if ltv <= tier.ltv_max:
-                return base + tier.rate_delta
+                return max(Decimal("0"), base + tier.rate_delta)
         if self.ltv_rate_tiers:
-            return base + self.ltv_rate_tiers[-1].rate_delta
-        return base
+            return max(Decimal("0"), base + self.ltv_rate_tiers[-1].rate_delta)
+        return max(Decimal("0"), base)
 
 
 # ── LTV tier helpers ──────────────────────────────────────────────────────────
@@ -315,6 +315,10 @@ class SessionProfileStore:
     def set_annual_rate(
         self, country: str, quality: ProfileQuality, value: Decimal, *, manual: bool
     ) -> None:
+        if value < Decimal("0") or value >= Decimal("1"):
+            raise ValueError(
+                f"Annual rate must be a decimal fraction in [0, 1) (e.g. 0.035 for 3.5%), got {value}."
+            )
         code = country.upper()
         self._validate_rate_invariant(code, quality, value)
         self._overrides.setdefault(code, {})[f"annual_rate_{quality}"] = value
@@ -324,6 +328,10 @@ class SessionProfileStore:
     def set_insurance_rate(
         self, country: str, quality: ProfileQuality, value: Decimal
     ) -> None:
+        if value < Decimal("0") or value >= Decimal("1"):
+            raise ValueError(
+                f"Insurance rate must be a decimal fraction in [0, 1) (e.g. 0.003 for 0.3%), got {value}."
+            )
         code = country.upper()
         self._validate_insurance_invariant(code, quality, value)
         self._overrides.setdefault(code, {})[f"insurance_rate_{quality}"] = value

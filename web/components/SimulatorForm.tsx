@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { simulate, getProfile, refreshRate, SimulateRequest, ApiError } from '@/lib/api'
+import { simulate, getProfile, refreshRate, SimulateRequest, ApiError, type CountryProfile } from '@/lib/api'
 import {
   COUNTRIES,
   OPTIMIZATION_PREFERENCES,
@@ -11,6 +11,7 @@ import {
   type ProfileQuality,
 } from '@/lib/constants'
 import { storeResultSession } from '@/lib/resultSession'
+import { loadOptionalUserPreferences } from '@/lib/userPreferences'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
 import { useTour } from '@/hooks/useTour'
 import TourTooltip from '@/components/TourTooltip'
@@ -49,8 +50,21 @@ function pctToFraction(pct: string): string | undefined {
   return String(n / 100)
 }
 
-function overridesKey(country: string) {
-  return `profile_overrides_${country}`
+function overridesKey(country: string, profileQuality: string) {
+  return `profile_overrides_${country}_${profileQuality || 'average'}`
+}
+
+function buildProfileOverrides(p: CountryProfile, profileQuality: string): ProfileOverrides {
+  const isBest = profileQuality === 'best'
+  const annualRate = isBest ? p.annual_rate_best : p.annual_rate_average
+  const insuranceRate = isBest ? p.insurance_rate_best : p.insurance_rate_average
+  return {
+    annual_interest_rate_pct: (parseFloat(annualRate) * 100).toFixed(4),
+    insurance_rate_pct: (parseFloat(insuranceRate) * 100).toFixed(4),
+    min_down_pct: (parseFloat(p.min_down_payment_ratio) * 100).toFixed(2),
+    max_debt_pct: (parseFloat(p.max_debt_ratio) * 100).toFixed(2),
+    max_duration_months: String(p.max_loan_duration_months),
+  }
 }
 
 export default function SimulatorForm() {
@@ -67,7 +81,15 @@ export default function SimulatorForm() {
     profile_quality: '',
     optimization_preference: DEFAULT_OPTIMIZATION_PREFERENCE as string,
     include_schedule: false,
+    purchase_taxes: '',
+    fixed_loan_duration_months: '',
+    max_monthly_payment: '',
+    preferred_down_payment: '',
+    opportunity_cost_rate_pct: '',
   })
+  const [showAdvanced, setShowAdvanced] = useState(false)
+  // Fields the user changed: saved preferences that load later must not undo them.
+  const touched = useRef(new Set<string>())
 
   // C4 — custom profile overrides
   const [overrides, setOverrides] = useState<ProfileOverrides>(EMPTY_OVERRIDES)
@@ -76,109 +98,141 @@ export default function SimulatorForm() {
 
   // C3 — live rate
   const [liveRatePct, setLiveRatePct] = useState<string | null>(null)
+  // Which country and quality the overrides belong to: a response that arrives after
+  // the user switched must not be applied to the new selection.
+  const activeKey = useRef<string | null>(null)
   const [refreshingRate, setRefreshingRate] = useState(false)
   const [refreshRateError, setRefreshRateError] = useState(false)
 
-  // Restore clone data
+  // Restore clone data, or hydrate saved user preferences when not cloning
   useEffect(() => {
     const raw = sessionStorage.getItem(SESSION_CLONE_KEY)
-    if (!raw) return
-    sessionStorage.removeItem(SESSION_CLONE_KEY)
-    try {
-      const inputs = JSON.parse(raw)
+    if (raw) {
+      sessionStorage.removeItem(SESSION_CLONE_KEY)
+      try {
+        const inputs = JSON.parse(raw)
+        const hasAdvanced = Boolean(
+          inputs.purchase_taxes ||
+          inputs.fixed_loan_duration_months ||
+          inputs.max_monthly_payment ||
+          inputs.preferred_down_payment ||
+          inputs.opportunity_cost_rate
+        )
+        if (hasAdvanced) setShowAdvanced(true)
+        setForm(f => ({
+          ...f,
+          property_price: inputs.property_price ?? f.property_price,
+          monthly_net_income: inputs.monthly_net_income ?? f.monthly_net_income,
+          available_savings: inputs.available_savings ?? f.available_savings,
+          country: inputs.country ?? f.country,
+          profile_quality: inputs.profile_quality ?? f.profile_quality,
+          optimization_preference: inputs.optimization_preference ?? f.optimization_preference,
+          include_schedule: inputs.include_schedule ?? f.include_schedule,
+          purchase_taxes: inputs.purchase_taxes ?? f.purchase_taxes,
+          fixed_loan_duration_months: inputs.fixed_loan_duration_months ? String(inputs.fixed_loan_duration_months) : f.fixed_loan_duration_months,
+          max_monthly_payment: inputs.max_monthly_payment ?? f.max_monthly_payment,
+          preferred_down_payment: inputs.preferred_down_payment ?? f.preferred_down_payment,
+          opportunity_cost_rate_pct: inputs.opportunity_cost_rate
+            ? (parseFloat(inputs.opportunity_cost_rate) * 100).toFixed(2)
+            : f.opportunity_cost_rate_pct,
+        }))
+      } catch {
+        // ignore malformed clone data
+      }
+      return
+    }
+
+    let cancelled = false
+    loadOptionalUserPreferences().then(prefs => {
+      if (cancelled || !prefs) return
       setForm(f => ({
         ...f,
-        property_price: inputs.property_price ?? f.property_price,
-        monthly_net_income: inputs.monthly_net_income ?? f.monthly_net_income,
-        available_savings: inputs.available_savings ?? f.available_savings,
-        country: inputs.country ?? f.country,
-        profile_quality: inputs.profile_quality ?? f.profile_quality,
-        optimization_preference: inputs.optimization_preference ?? f.optimization_preference,
-        include_schedule: inputs.include_schedule ?? f.include_schedule,
+        country: touched.current.has('country') ? f.country : prefs.default_country || f.country,
+        optimization_preference: touched.current.has('optimization_preference')
+          ? f.optimization_preference
+          : prefs.default_optimization_preference || f.optimization_preference,
       }))
-    } catch {
-      // ignore malformed clone data
-    }
+    })
+    return () => { cancelled = true }
   }, [])
 
-  // C4 — load profile when country changes
+  // C4 — load profile when country or profile quality changes
   useEffect(() => {
     setLiveRatePct(null)
     setRefreshRateError(false)
     if (!form.country) {
+      activeKey.current = null
       setOverrides(EMPTY_OVERRIDES)
       return
     }
+    const key = overridesKey(form.country, form.profile_quality)
+    activeKey.current = key
     // Try sessionStorage first
-    const stored = sessionStorage.getItem(overridesKey(form.country))
+    const stored = sessionStorage.getItem(key)
     if (stored) {
-      try { setOverrides(JSON.parse(stored)); return } catch { /* ignore malformed */ }
+      try { setOverrides(JSON.parse(stored)); setLoadingProfile(false); return } catch { /* ignore malformed */ }
     }
     // Fetch profile defaults
     setLoadingProfile(true)
     getProfile(form.country)
       .then(p => {
-        const next: ProfileOverrides = {
-          annual_interest_rate_pct: (parseFloat(p.annual_rate_average) * 100).toFixed(4),
-          insurance_rate_pct: (parseFloat(p.insurance_rate_average) * 100).toFixed(4),
-          min_down_pct: (parseFloat(p.min_down_payment_ratio) * 100).toFixed(2),
-          max_debt_pct: (parseFloat(p.max_debt_ratio) * 100).toFixed(2),
-          max_duration_months: String(p.max_loan_duration_months),
-        }
+        if (activeKey.current !== key) return
+        const next = buildProfileOverrides(p, form.profile_quality)
         setOverrides(next)
-        sessionStorage.setItem(overridesKey(form.country), JSON.stringify(next))
+        sessionStorage.setItem(key, JSON.stringify(next))
       })
       .catch(() => { /* ignore fetch errors */ })
-      .finally(() => setLoadingProfile(false))
-  }, [form.country])
+      .finally(() => { if (activeKey.current === key) setLoadingProfile(false) })
+  }, [form.country, form.profile_quality])
 
   function set(field: string, value: string | boolean) {
+    touched.current.add(field)
     setForm(f => ({ ...f, [field]: value }))
   }
 
   function setOverride(field: keyof ProfileOverrides, value: string) {
     setOverrides(prev => {
       const next = { ...prev, [field]: value }
-      if (form.country) sessionStorage.setItem(overridesKey(form.country), JSON.stringify(next))
+      if (form.country) {
+        sessionStorage.setItem(overridesKey(form.country, form.profile_quality), JSON.stringify(next))
+      }
       return next
     })
   }
 
   function resetOverrides() {
     if (!form.country) return
-    sessionStorage.removeItem(overridesKey(form.country))
+    const key = overridesKey(form.country, form.profile_quality)
+    sessionStorage.removeItem(key)
     setOverrides(EMPTY_OVERRIDES)
     // Re-trigger profile load
     setLoadingProfile(true)
     getProfile(form.country)
       .then(p => {
-        const next: ProfileOverrides = {
-          annual_interest_rate_pct: (parseFloat(p.annual_rate_average) * 100).toFixed(4),
-          insurance_rate_pct: (parseFloat(p.insurance_rate_average) * 100).toFixed(4),
-          min_down_pct: (parseFloat(p.min_down_payment_ratio) * 100).toFixed(2),
-          max_debt_pct: (parseFloat(p.max_debt_ratio) * 100).toFixed(2),
-          max_duration_months: String(p.max_loan_duration_months),
-        }
+        if (activeKey.current !== key) return
+        const next = buildProfileOverrides(p, form.profile_quality)
         setOverrides(next)
-        sessionStorage.setItem(overridesKey(form.country), JSON.stringify(next))
+        sessionStorage.setItem(key, JSON.stringify(next))
       })
       .catch(() => { /* ignore fetch errors */ })
-      .finally(() => setLoadingProfile(false))
+      .finally(() => { if (activeKey.current === key) setLoadingProfile(false) })
   }
 
   // C3 — refresh live rate
   async function handleRefreshRate() {
     if (!form.country) return
+    const key = overridesKey(form.country, form.profile_quality)
     setRefreshingRate(true)
     setRefreshRateError(false)
     setLiveRatePct(null)
     try {
       const res = await refreshRate(form.country)
+      if (activeKey.current !== key) return
       const pct = (parseFloat(res.annual_rate_average) * 100).toFixed(4)
       setLiveRatePct(pct)
       setOverride('annual_interest_rate_pct', pct)
     } catch {
-      setRefreshRateError(true)
+      if (activeKey.current === key) setRefreshRateError(true)
     } finally {
       setRefreshingRate(false)
     }
@@ -199,7 +253,7 @@ export default function SimulatorForm() {
         ...(form.country && { country: form.country }),
         ...(form.profile_quality && { profile_quality: form.profile_quality as ProfileQuality }),
       }
-      // C4 — apply non-default overrides only when a country is selected
+      // C4 — apply overrides when custom profile is expanded; always honor a refreshed live rate
       if (form.country && showCustomProfile) {
         const frac = pctToFraction(overrides.annual_interest_rate_pct)
         if (frac) req.annual_interest_rate = frac
@@ -211,7 +265,20 @@ export default function SimulatorForm() {
         if (maxDebt) req.max_debt_ratio = maxDebt
         const dur = parseInt(overrides.max_duration_months)
         if (!isNaN(dur) && dur > 0) req.max_loan_duration_months = dur
+      } else if (form.country && liveRatePct) {
+        const frac = pctToFraction(liveRatePct)
+        if (frac) req.annual_interest_rate = frac
       }
+      // Advanced optional constraints
+      if (form.purchase_taxes.trim()) req.purchase_taxes = form.purchase_taxes.trim()
+      if (form.fixed_loan_duration_months.trim()) {
+        const fixedDur = parseInt(form.fixed_loan_duration_months, 10)
+        if (!isNaN(fixedDur) && fixedDur > 0) req.fixed_loan_duration_months = fixedDur
+      }
+      if (form.max_monthly_payment.trim()) req.max_monthly_payment = form.max_monthly_payment.trim()
+      if (form.preferred_down_payment.trim()) req.preferred_down_payment = form.preferred_down_payment.trim()
+      const oppRate = pctToFraction(form.opportunity_cost_rate_pct)
+      if (oppRate) req.opportunity_cost_rate = oppRate
       // The API saves the simulation to the user's history when it gets a token.
       // Loaded on submit to keep the Supabase client out of this public page's bundle.
       const { getOptionalAccessToken } = await import('@/lib/supabase')
@@ -310,8 +377,9 @@ export default function SimulatorForm() {
             </div>
           </div>
 
-          {/* C3 — Live rate refresh */}
-          {form.country && (
+          {/* C3 — Live rate refresh. The sources only publish a market average, which would
+              replace the lower rate of the 'best' profile. */}
+          {form.country && form.profile_quality !== 'best' && (
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -444,6 +512,71 @@ export default function SimulatorForm() {
           </select>
         </div>
       </TourTooltip>
+
+      <details
+        open={showAdvanced}
+        onToggle={e => setShowAdvanced((e.currentTarget as HTMLDetailsElement).open)}
+        // An invalid field in a closed section blocks the submit with no visible reason.
+        onInvalidCapture={() => setShowAdvanced(true)}
+        className="border dark:border-gray-700 rounded-lg px-4 py-3"
+      >
+        <summary className="text-sm font-medium cursor-pointer text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 rounded">
+          {t('form.advanced_options')}
+          {showAdvanced ? ' ▲' : ' ▼'}
+        </summary>
+        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="purchase_taxes" className="text-xs font-medium text-gray-600 dark:text-gray-400">{t('form.purchase_taxes')}</label>
+            <input
+              id="purchase_taxes"
+              type="number" min="0" step="any"
+              value={form.purchase_taxes}
+              onChange={e => set('purchase_taxes', e.target.value)}
+              className={`${inputClass} text-sm`}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="fixed_loan_duration_months" className="text-xs font-medium text-gray-600 dark:text-gray-400">{t('form.fixed_duration')}</label>
+            <input
+              id="fixed_loan_duration_months"
+              type="number" min="12" max="600" step="1"
+              value={form.fixed_loan_duration_months}
+              onChange={e => set('fixed_loan_duration_months', e.target.value)}
+              className={`${inputClass} text-sm`}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="max_monthly_payment" className="text-xs font-medium text-gray-600 dark:text-gray-400">{t('form.max_monthly_payment')}</label>
+            <input
+              id="max_monthly_payment"
+              type="number" min="0" step="any"
+              value={form.max_monthly_payment}
+              onChange={e => set('max_monthly_payment', e.target.value)}
+              className={`${inputClass} text-sm`}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="preferred_down_payment" className="text-xs font-medium text-gray-600 dark:text-gray-400">{t('form.preferred_down_payment')}</label>
+            <input
+              id="preferred_down_payment"
+              type="number" min="0" step="any"
+              value={form.preferred_down_payment}
+              onChange={e => set('preferred_down_payment', e.target.value)}
+              className={`${inputClass} text-sm`}
+            />
+          </div>
+          <div className="flex flex-col gap-1 sm:col-span-2">
+            <label htmlFor="opportunity_cost_rate_pct" className="text-xs font-medium text-gray-600 dark:text-gray-400">{t('form.opportunity_cost_rate')}</label>
+            <input
+              id="opportunity_cost_rate_pct"
+              type="number" min="0" max="50" step="0.1"
+              value={form.opportunity_cost_rate_pct}
+              onChange={e => set('opportunity_cost_rate_pct', e.target.value)}
+              className={`${inputClass} text-sm`}
+            />
+          </div>
+        </div>
+      </details>
 
       <label htmlFor="include_schedule" className="flex items-center gap-2 text-sm">
         <input

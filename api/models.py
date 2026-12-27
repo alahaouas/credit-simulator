@@ -242,9 +242,46 @@ class AmortizationRowResponse(BaseModel):
     closing_balance: str
 
 
+class SweetSpotMilestoneResponse(BaseModel):
+    label: str
+    down_payment: str
+    loan_principal: str
+    plan: LoanPlanResponse
+    ltv_ratio: str
+    dti_ratio: str
+    savings_remaining: str
+    is_sweet_spot: bool
+    effective_rate: str
+    is_rate_floor: bool
+    is_user_choice: bool
+
+
+class TierEconomicsResponse(BaseModel):
+    ltv_range: str
+    effective_rate: str
+    rate_delta_label: str
+    saving_per_1k: str
+    annual_yield: str
+    is_best_tier: bool
+
+
+class SweetSpotAnalysisResponse(BaseModel):
+    milestones: list[SweetSpotMilestoneResponse]
+    sweet_spot_reason: str
+    reserve_warning: str
+    duration_months: int
+    marginal_saving_per_1k: str
+    effective_annual_yield: str
+    opportunity_cost_rate: str
+    down_payment_is_efficient: bool
+    rate_floor_down_payment: str | None = None
+    tier_economics: list[TierEconomicsResponse]
+    crossover_note: str
+
+
 class SimulateResponse(BaseModel):
     result: OptimizedResultResponse
-    sweet_spot: dict | None = None
+    sweet_spot: SweetSpotAnalysisResponse | None = None
     schedule: list[AmortizationRowResponse] | None = None
 
 
@@ -324,6 +361,7 @@ class CountryProfileResponse(BaseModel):
     max_debt_ratio: str
     max_loan_duration_months: int
     last_updated_date: str
+    has_live_source: bool
     ltv_rate_tiers: list[LtvRateTierResponse]
 
 

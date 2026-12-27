@@ -62,14 +62,26 @@ export interface OptimizedResult {
 }
 
 export interface SweetSpotMilestone {
-  down_payment: string
   label: string
-  monthly_installment: string
-  total_cost_of_credit: string
-  opportunity_cost: string
-  net_saving_vs_previous: string
+  down_payment: string
+  loan_principal: string
+  plan: LoanPlan
   ltv_ratio: string
-  rate: string
+  dti_ratio: string
+  savings_remaining: string
+  is_sweet_spot: boolean
+  effective_rate: string
+  is_rate_floor: boolean
+  is_user_choice: boolean
+}
+
+export interface TierEconomics {
+  ltv_range: string
+  effective_rate: string
+  rate_delta_label: string
+  saving_per_1k: string
+  annual_yield: string
+  is_best_tier: boolean
 }
 
 export interface SweetSpotAnalysis {
@@ -81,8 +93,8 @@ export interface SweetSpotAnalysis {
   effective_annual_yield: string
   opportunity_cost_rate: string
   down_payment_is_efficient: boolean
-  rate_floor_down_payment: string
-  tier_economics: unknown[]
+  rate_floor_down_payment: string | null
+  tier_economics: TierEconomics[]
   crossover_note: string
 }
 
@@ -326,6 +338,7 @@ export interface CountryProfile {
   max_debt_ratio: string
   max_loan_duration_months: number
   last_updated_date: string
+  has_live_source: boolean
   ltv_rate_tiers: LtvRateTier[]
 }
 

@@ -57,11 +57,43 @@ export interface Projection {
   rows: ProjectionRow[]
 }
 
-export function fmtCurrency(val: number, currency: string): string {
-  return `${currency}${val.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  EUR: '€',
+  GBP: '£',
+  USD: '$',
+}
+
+const SYMBOL_TO_CODE: Record<string, string> = {
+  '€': 'EUR',
+  '£': 'GBP',
+  '$': 'USD',
+}
+
+export function resolveCurrencyLabel(
+  currency: string,
+  display: 'symbol' | 'code' = 'symbol',
+): string {
+  const trimmed = currency.trim()
+  if (!trimmed) return display === 'code' ? 'EUR' : '€'
+  if (display === 'code') {
+    return SYMBOL_TO_CODE[trimmed] ?? trimmed.toUpperCase()
+  }
+  return CURRENCY_SYMBOLS[trimmed.toUpperCase()] ?? trimmed
+}
+
+export function fmtCurrency(
+  val: number | string,
+  currency: string,
+  options?: { display?: 'symbol' | 'code'; decimals?: number },
+): string {
+  const num = typeof val === 'string' ? parseFloat(val) : val
+  const decimals = options?.decimals ?? 2
+  const formatted = num.toLocaleString('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })
+  const label = resolveCurrencyLabel(currency, options?.display ?? 'symbol')
+  return /^[A-Z]{2,}$/.test(label) ? `${label} ${formatted}` : `${label}${formatted}`
 }
 
 function computeRemainingInterest(
@@ -292,11 +324,34 @@ export function computeProjection(
 export function computePurchaseTax<T extends { rate: number }>(
   propertyPrice: number,
   components: T[],
+  actualTotalAmount?: number,
 ): { rows: (T & { amount: number })[]; totalRate: number; totalAmount: number } {
+  const baseTotalRate = components.reduce((sum, c) => sum + c.rate, 0)
+  const baseTotalAmount = propertyPrice * baseTotalRate
+  const useOverride =
+    actualTotalAmount !== undefined &&
+    Number.isFinite(actualTotalAmount) &&
+    actualTotalAmount >= 0 &&
+    Math.abs(actualTotalAmount - baseTotalAmount) > 0.005
+
+  if (useOverride) {
+    const scale = baseTotalAmount > 0 ? actualTotalAmount / baseTotalAmount : 0
+    const rows = components.map(c => ({
+      ...c,
+      rate: c.rate * scale,
+      amount: propertyPrice * c.rate * scale,
+    }))
+    return {
+      rows,
+      totalRate: propertyPrice > 0 ? actualTotalAmount / propertyPrice : 0,
+      totalAmount: actualTotalAmount,
+    }
+  }
+
   const rows = components.map(c => ({ ...c, amount: propertyPrice * c.rate }))
   return {
     rows,
-    totalRate: rows.reduce((sum, r) => sum + r.rate, 0),
-    totalAmount: rows.reduce((sum, r) => sum + r.amount, 0),
+    totalRate: baseTotalRate,
+    totalAmount: baseTotalAmount,
   }
 }

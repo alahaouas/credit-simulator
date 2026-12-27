@@ -471,7 +471,7 @@ def run_simulation(inputs: UserInputs, store: SessionProfileStore) -> tuple | No
 
             status.update(_("status.sweet_spot"))
             try:
-                analysis = analyze_sweet_spot(params)
+                analysis = analyze_sweet_spot(params, duration_months=result.loan_duration_months)
             except Exception as exc:
                 sweet_spot_exc = exc
     except ValueError as exc:
@@ -637,7 +637,10 @@ def interactive_loop(inputs: UserInputs, store: SessionProfileStore) -> None:
             elif last_params is not None:
                 try:
                     with console.status(_("status.sweet_spot")):
-                        last_analysis = analyze_sweet_spot(last_params)
+                        last_analysis = analyze_sweet_spot(
+                            last_params,
+                            duration_months=last_result.loan_duration_months if last_result else None,
+                        )
                     display_sweet_spot(last_analysis, last_params.currency)
                 except Exception as exc:
                     err_console.print(_("error.sweet_spot_failed", exc=exc))

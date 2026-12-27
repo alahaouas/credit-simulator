@@ -14,8 +14,10 @@ import {
   OPTIMIZATION_PREFERENCES,
 } from '@/lib/constants'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
+import { cachePreferences } from '@/lib/userPreferences'
 import { LocaleToggle } from '@/components/LocaleToggle'
 import { DarkModeToggle } from '@/components/DarkModeToggle'
+import { SignOutButton } from '@/components/SignOutButton'
 
 const PREFERENCE_LABEL_KEY: Record<(typeof OPTIMIZATION_PREFERENCES)[number], TranslationKey> = {
   balanced: 'pref.balanced',
@@ -45,6 +47,7 @@ export default function PreferencesPage() {
       try {
         const prefs = await getPreferences(session.access_token)
         setForm(prefs)
+        cachePreferences(prefs)
       } catch {
         // defaults already set
       } finally {
@@ -63,6 +66,7 @@ export default function PreferencesPage() {
     try {
       const updated = await updatePreferences(form, session.access_token)
       setForm(updated)
+      cachePreferences(updated)
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
     } catch (e) {
@@ -85,6 +89,7 @@ export default function PreferencesPage() {
       <div className="flex items-center justify-between mb-8">
         <h1 className="text-3xl font-bold tracking-tight">{t('prefs.title')}</h1>
         <div className="flex items-center gap-3">
+          <SignOutButton />
           <DarkModeToggle />
           <LocaleToggle />
         </div>

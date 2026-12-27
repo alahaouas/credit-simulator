@@ -346,6 +346,8 @@ class SweetSpotAnalysis:
 def analyze_sweet_spot(
     params: ResolvedParams,
     opportunity_cost_rate: Decimal | None = None,
+    *,
+    duration_months: int | None = None,
 ) -> SweetSpotAnalysis:
     """Compute down-payment milestones and identify the objective sweet spot.
 
@@ -370,7 +372,9 @@ def analyze_sweet_spot(
     """
     opp_rate = opportunity_cost_rate if opportunity_cost_rate is not None else params.opportunity_cost_rate
 
-    duration = params.fixed_loan_duration_months
+    duration = duration_months if duration_months is not None else params.fixed_loan_duration_months
+    if duration <= 0:
+        raise ValueError(f"duration_months must be > 0, got {duration}")
     candidates = _build_dp_candidates(params)
 
     def _milestone(
@@ -440,10 +444,10 @@ def analyze_sweet_spot(
     ref_rate = params.rate_for_ltv(ref_ltv)
     plan_ref = compute_loan_plan(ref_principal, ref_rate, params.insurance_rate, duration)
     # An extra STEP_DOWN_PAYMENT of down payment cannot shrink the loan past zero;
-    # on a loan smaller than one step the marginal saving is the whole credit cost.
+    # evaluate at ref_rate so the marginal saving reflects the current LTV tier
+    # rather than spiking artificially when ref_principal sits on a tier edge.
     alt_principal = max(ref_principal - STEP_DOWN_PAYMENT, ZERO)
-    alt_rate = params.rate_for_ltv(alt_principal / params.property_price)
-    plan_ref_minus1k = compute_loan_plan(alt_principal, alt_rate, params.insurance_rate, duration)
+    plan_ref_minus1k = compute_loan_plan(alt_principal, ref_rate, params.insurance_rate, duration)
     marginal_saving_per_1k = (
         plan_ref.total_cost_of_credit - plan_ref_minus1k.total_cost_of_credit
     )

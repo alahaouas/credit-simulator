@@ -2,15 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { simulate, SimulateRequest, SimulateResponse, ApiError } from '@/lib/api'
+import { resolveCurrencyLabel } from '@/lib/calculators'
+import { useCurrencyDisplay, useFmtCurrency } from '@/lib/currencyDisplay'
 import { DEFAULT_CURRENCY_SYMBOL } from '@/lib/constants'
 import { useI18n } from '@/lib/i18n'
 
 const inputClass =
   'border dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400 w-full'
-
-function fmtNum(val: string) {
-  return parseFloat(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
 
 interface Props {
   original: SimulateResponse
@@ -21,7 +19,8 @@ interface Props {
 export default function WhatIfPanel({ original, originalRequest, currency }: Props) {
   const { t } = useI18n()
   const { result } = original
-  const c = currency || DEFAULT_CURRENCY_SYMBOL
+  const fmtCurrency = useFmtCurrency()
+  const c = resolveCurrencyLabel(currency || DEFAULT_CURRENCY_SYMBOL, useCurrencyDisplay())
 
   const origRate = (parseFloat(result.plan.annual_interest_rate) * 100).toFixed(2)
   const origDuration = result.loan_duration_months.toString()
@@ -36,6 +35,7 @@ export default function WhatIfPanel({ original, originalRequest, currency }: Pro
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const requestSeqRef = useRef(0)
 
   const isDirty =
     parseFloat(tweaks.rate) !== parseFloat(origRate) ||
@@ -43,8 +43,10 @@ export default function WhatIfPanel({ original, originalRequest, currency }: Pro
     parseFloat(tweaks.down_payment) !== parseFloat(origDownPayment)
 
   function reset() {
+    requestSeqRef.current += 1
     setTweaks({ rate: origRate, duration: origDuration, down_payment: origDownPayment })
     setTweaked(null)
+    setLoading(false)
     setError(null)
   }
 
@@ -61,13 +63,22 @@ export default function WhatIfPanel({ original, originalRequest, currency }: Pro
       dpNum !== parseFloat(origDownPayment)
 
     if (!dirty) {
+      requestSeqRef.current += 1
       setTweaked(null)
+      setLoading(false)
       return
     }
 
-    timerRef.current = setTimeout(async () => {
-      if (isNaN(rateNum) || isNaN(durationNum) || isNaN(dpNum)) return
+    // The previous request was cancelled by the cleanup below, so nothing else would
+    // clear its spinner while the field is empty.
+    if (isNaN(rateNum) || isNaN(durationNum) || isNaN(dpNum)) {
+      setLoading(false)
+      return
+    }
 
+    let cancelled = false
+    timerRef.current = setTimeout(async () => {
+      const seq = ++requestSeqRef.current
       setLoading(true)
       setError(null)
       try {
@@ -81,15 +92,22 @@ export default function WhatIfPanel({ original, originalRequest, currency }: Pro
         }
         // No token on purpose: the API would save every tweak to the user's history.
         const res = await simulate(req)
-        setTweaked(res)
+        if (!cancelled && seq === requestSeqRef.current) {
+          setTweaked(res)
+        }
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : t('whatif.error'))
+        if (!cancelled && seq === requestSeqRef.current) {
+          setError(e instanceof ApiError ? e.message : t('whatif.error'))
+        }
       } finally {
-        setLoading(false)
+        if (!cancelled && seq === requestSeqRef.current) {
+          setLoading(false)
+        }
       }
     }, 600)
 
     return () => {
+      cancelled = true
       if (timerRef.current) clearTimeout(timerRef.current)
     }
   }, [tweaks, originalRequest, origRate, origDuration, origDownPayment, t])
@@ -99,9 +117,8 @@ export default function WhatIfPanel({ original, originalRequest, currency }: Pro
 
   function deltaDisplay(tweakedVal: string, origVal: string) {
     const diff = parseFloat(tweakedVal) - parseFloat(origVal)
-    const abs = Math.abs(diff).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     const sign = diff > 0 ? '+' : diff < 0 ? '-' : ''
-    return { text: `${sign}${c}${abs}`, positive: diff < 0 }
+    return { text: `${sign}${fmtCurrency(Math.abs(diff), currency || DEFAULT_CURRENCY_SYMBOL)}`, positive: diff < 0 }
   }
 
   const deltaMonths = tweaked
@@ -154,7 +171,7 @@ export default function WhatIfPanel({ original, originalRequest, currency }: Pro
             id="whatif-duration"
             type="number"
             min="12"
-            max="360"
+            max="600"
             step="12"
             value={tweaks.duration}
             onChange={e => setTweaks(s => ({ ...s, duration: e.target.value }))}
@@ -210,14 +227,8 @@ export default function WhatIfPanel({ original, originalRequest, currency }: Pro
                 return (
                   <tr key={label} className="hover:bg-gray-50 dark:hover:bg-gray-800">
                     <td className="px-3 py-2 text-gray-500 dark:text-gray-400 font-medium">{label}</td>
-                    <td className="px-3 py-2">
-                      {c}
-                      {fmtNum(orig)}
-                    </td>
-                    <td className="px-3 py-2 font-medium">
-                      {c}
-                      {fmtNum(tw)}
-                    </td>
+                    <td className="px-3 py-2">{fmtCurrency(orig, currency || DEFAULT_CURRENCY_SYMBOL)}</td>
+                    <td className="px-3 py-2 font-medium">{fmtCurrency(tw, currency || DEFAULT_CURRENCY_SYMBOL)}</td>
                     <td
                       data-testid={`whatif-delta-${label}`}
                       className={`px-3 py-2 font-medium ${d.positive ? 'text-green-600 dark:text-green-400' : 'text-red-500 dark:text-red-400'}`}

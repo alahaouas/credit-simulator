@@ -10,7 +10,7 @@ Resolution order:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 
 from .calculator import compute_emi, compute_monthly_insurance
 from .config import (
@@ -193,6 +193,8 @@ def resolve(inputs: UserInputs, store: SessionProfileStore) -> ResolvedParams:
         )
     else:
         min_down_payment = total_acquisition_cost * min_down_payment_ratio
+    # Round up: a minimum rounded down would be below the required ratio.
+    min_down_payment = min_down_payment.quantize(Decimal("0.01"), rounding=ROUND_CEILING)
 
     return ResolvedParams(
         country=country,
