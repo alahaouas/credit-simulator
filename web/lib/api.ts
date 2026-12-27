@@ -140,12 +140,15 @@ export class ApiError extends Error {
 }
 
 const API_TIMEOUT_MS = 30_000
+// The ECB can take over 20 s to answer; keep this above ECB_TIMEOUT_SECONDS in config.py.
+const RATE_REFRESH_TIMEOUT_MS = 45_000
 
 interface ApiFetchOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   accessToken?: string
   expectNoContent?: boolean
+  timeoutMs?: number
 }
 
 async function apiFetch<T>(path: string, opts: ApiFetchOptions = {}): Promise<T> {
@@ -158,7 +161,7 @@ async function apiFetch<T>(path: string, opts: ApiFetchOptions = {}): Promise<T>
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
-      ? AbortSignal.timeout(API_TIMEOUT_MS)
+      ? AbortSignal.timeout(opts.timeoutMs ?? API_TIMEOUT_MS)
       : undefined,
   })
 
@@ -357,7 +360,10 @@ export function getProfile(country: string): Promise<CountryProfile> {
 export function refreshRate(
   country: string,
 ): Promise<{ country: string; annual_rate_average: string }> {
-  return apiFetch(`/api/profiles/${encodeURIComponent(country)}/refresh`, { method: 'POST' })
+  return apiFetch(`/api/profiles/${encodeURIComponent(country)}/refresh`, {
+    method: 'POST',
+    timeoutMs: RATE_REFRESH_TIMEOUT_MS,
+  })
 }
 
 // --- Rate alerts (C5) ---

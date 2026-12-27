@@ -1,5 +1,7 @@
 """Unit tests for fetcher.py — mocked HTTP responses for ECB, BoE, and FRED."""
+import re
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -56,6 +58,18 @@ class TestFetchECB:
             mock_get.return_value = _mock_response(json_data=_ECB_JSON)
             rate = fetch_rate("FR")
         assert rate == Decimal("3.5") / Decimal("100")
+
+    def test_ecb_gets_a_longer_timeout_that_fits_the_web_client(self):
+        with patch("credit_simulator.fetcher.requests.get") as mock_get:
+            mock_get.return_value = _mock_response(json_data=_ECB_JSON)
+            fetch_rate("FR")
+        connect, read = mock_get.call_args.kwargs["timeout"]
+        api_ts = Path(__file__).parents[2] / "web" / "lib" / "api.ts"
+        match = re.search(r"RATE_REFRESH_TIMEOUT_MS = ([\d_]+)", api_ts.read_text(encoding="utf-8"))
+        assert match is not None
+        web_seconds = int(match.group(1).replace("_", "")) / 1000
+        assert read > 22
+        assert connect + read + 5 <= web_seconds
 
     def test_ecb_null_value_raises(self):
         bad_json = {

@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 
 import requests
 
+from .config import ECB_TIMEOUT_SECONDS as _ECB_TIMEOUT
 from .config import FETCH_TIMEOUT_SECONDS as _TIMEOUT
 
 # The Bank of England answers 403 to the default python-requests User-Agent.
@@ -72,7 +73,7 @@ def fetch_rate(country: str) -> Decimal:
 def _fetch_ecb(country_code: str) -> Decimal:
     url = _ECB_URL.format(cc=country_code)
     try:
-        resp = requests.get(url, headers=_HEADERS, timeout=_TIMEOUT)
+        resp = requests.get(url, headers=_HEADERS, timeout=_ECB_TIMEOUT)
         resp.raise_for_status()
     except requests.RequestException as exc:
         raise FetchError(f"ECB API request failed: {exc}") from exc

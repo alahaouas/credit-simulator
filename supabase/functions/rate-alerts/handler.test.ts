@@ -261,4 +261,34 @@ describe('createRateAlertsHandler', () => {
     assert.equal(rateFetches, 1)
     assert.equal(emailLookups, 1)
   })
+
+  it('isolates a rejecting country rate fetch so other countries still trigger', async () => {
+    const errors: string[] = []
+    const notified: string[] = []
+    const alerts: ActiveRateAlert[] = [
+      { id: 'a-de', user_id: 'user-1', country: 'DE', target_rate: '0.035', last_notified_at: null },
+      { id: 'a-fr', user_id: 'user-2', country: 'FR', target_rate: '0.035', last_notified_at: null },
+    ]
+    const handler = createRateAlertsHandler(
+      makeDeps({
+        listActiveAlerts: async () => ({ data: alerts, error: null }),
+        fetchRate: async (country) => {
+          if (country === 'DE') throw new Error('ECB connection reset')
+          return 30_000
+        },
+        markNotified: async (id) => {
+          notified.push(id)
+          return null
+        },
+        logger: { error: (...args: unknown[]) => errors.push(args.join(' ')) },
+      }),
+    )
+
+    const res = await handler(makeReq('top-secret'))
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { triggered: 1, checked: 2 })
+    assert.deepEqual(notified, ['a-fr'])
+    assert.equal(errors.length, 1)
+    assert.match(errors[0], /DE.*ECB connection reset/)
+  })
 })

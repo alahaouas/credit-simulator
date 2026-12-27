@@ -49,6 +49,9 @@ APR_PRECISION = Decimal("0.000001")   # Output precision for APR (6 decimal plac
 # ── Fetcher tuning ────────────────────────────────────────────────────────────
 
 FETCH_TIMEOUT_SECONDS: int = 10       # HTTP request timeout for online rate fetches
+# (connect, read) for the ECB, which was measured taking up to 22 s to answer. The sum, plus the
+# API's cache lookups, must stay under RATE_REFRESH_TIMEOUT_MS in web/lib/api.ts.
+ECB_TIMEOUT_SECONDS: tuple[int, int] = (3, 35)
 
 # ── Input validation bounds ──────────────────────────────────────────────────
 

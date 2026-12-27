@@ -1,9 +1,6 @@
 """GET /api/profiles, GET /api/profiles/{country}, POST /api/profiles/{country}/refresh (C1, C3)."""
 from __future__ import annotations
 
-import time
-from decimal import Decimal
-
 from fastapi import APIRouter, HTTPException, Request
 
 from credit_simulator.fetcher import FetchError, fetch_rate, has_live_source
@@ -11,18 +8,9 @@ from credit_simulator.profiles import SUPPORTED_COUNTRIES, get_profile
 
 from ..limiter import limiter
 from ..models import CountryProfileResponse, ProfilesListResponse, RefreshRateResponse
+from ..rate_cache import lookup_rate, store_rate
 
 router = APIRouter()
-
-# Per-country TTL cache so repeated unauthenticated POST /refresh calls cannot
-# wipe fetch_rate's global cache or hammer ECB / BoE / FRED upstream APIs.
-_RATE_REFRESH_TTL_SECONDS = 900.0
-_rate_cache: dict[str, tuple[float, Decimal]] = {}
-
-
-def clear_rate_cache() -> None:
-    """Clear the per-country refresh TTL cache (used in tests)."""
-    _rate_cache.clear()
 
 
 def _profile_to_dict(profile) -> dict:
@@ -69,20 +57,30 @@ def refresh_country_rate(request: Request, country: str) -> dict:
 
     Supported: FR, DE, ES, IT, PT (ECB) | GB (Bank of England) | US (FRED).
     BE has no reliable online source and returns 422.
+
+    A rate fetched in the last 12 hours is served from the cache. If the source fails,
+    the last rate fetched within 7 days is returned instead of an error.
     """
     code = country.upper()
     if code not in SUPPORTED_COUNTRIES:
         raise HTTPException(status_code=404, detail=f"Unsupported country '{code}'.")
+    if not has_live_source(code):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"No online data source configured for country '{code}'. "
+                "Please update the rate manually."
+            ),
+        )
 
-    now = time.monotonic()
-    cached = _rate_cache.get(code)
-    if cached is not None and (now - cached[0]) < _RATE_REFRESH_TTL_SECONDS:
-        return {"country": code, "annual_rate_average": str(cached[1])}
-
-    fetch_rate.cache_clear()
-    try:
-        rate = fetch_rate(code)
-    except FetchError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    _rate_cache[code] = (now, rate)
+    rate, stale = lookup_rate(code)
+    if rate is None:
+        fetch_rate.cache_clear()
+        try:
+            rate = fetch_rate(code)
+            store_rate(code, rate)
+        except FetchError as exc:
+            if stale is None:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            rate = stale
     return {"country": code, "annual_rate_average": str(rate)}

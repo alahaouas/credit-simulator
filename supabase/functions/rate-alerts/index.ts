@@ -36,6 +36,8 @@ const RESEND_FROM = Deno.env.get('RESEND_FROM') ?? 'alerts@creditsimulator.app'
 const CRON_SECRET = Deno.env.get('CRON_SECRET') ?? ''
 const ALERT_COOLDOWN_DAYS = Math.max(1, Number.parseInt(Deno.env.get('ALERT_COOLDOWN_DAYS') ?? '7', 10) || 7)
 const FETCH_TIMEOUT_MS = 10_000
+// The ECB can take over 20 s to answer (ECB_TIMEOUT_SECONDS in config.py).
+const ECB_FETCH_TIMEOUT_MS = 35_000
 
 const ECB_COUNTRIES = new Set(['FR', 'DE', 'ES', 'IT', 'PT'])
 
@@ -47,7 +49,7 @@ async function fetchEcbRate(country: string): Promise<number> {
   const url =
     `https://data-api.ecb.europa.eu/service/data/MIR/` +
     `M.${country}.B.A2C.F.R.A.2250.EUR.N?lastNObservations=1&format=jsondata`
-  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+  const res = await fetch(url, { signal: AbortSignal.timeout(ECB_FETCH_TIMEOUT_MS) })
   if (!res.ok) throw new Error(`ECB API error ${res.status} for ${country}`)
   const data = await res.json()
   const series = data.dataSets[0].series
