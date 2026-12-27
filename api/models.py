@@ -369,6 +369,10 @@ class ProfilesListResponse(BaseModel):
     profiles: dict[str, CountryProfileResponse]
 
 
+class HealthResponse(BaseModel):
+    status: str
+
+
 class RefreshRateResponse(BaseModel):
     country: str
     annual_rate_average: str
