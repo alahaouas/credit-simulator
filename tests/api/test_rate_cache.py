@@ -95,7 +95,7 @@ def test_stale_fallback_prefers_newer_shared_entry_over_older_memory(clock, shar
     refresh(Decimal("0.039"))
     clock[0] += 2 * 24 * HOUR
     # Simulate another instance writing a fresher rate to Redis while this instance kept 0.039.
-    shared.data["live-rate:v1:FR"] = f'{{"fetched_at": {clock[0]}, "rate": "0.036"}}'
+    shared.data[f"{rate_cache._KEY_PREFIX}FR"] = f'{{"fetched_at": {clock[0]}, "rate": "0.036"}}'
     clock[0] += 24 * HOUR
     shared.get_calls = 0
     resp, calls = refresh(error=FetchError("timed out"))
@@ -143,7 +143,7 @@ def test_redis_failure_falls_back_to_the_source(monkeypatch):
     ],
 )
 def test_unreadable_entry_is_a_miss(clock, shared, raw):
-    shared.data["live-rate:v1:FR"] = raw
+    shared.data[f"{rate_cache._KEY_PREFIX}FR"] = raw
     assert rate_cache.lookup_rate("FR") == (None, None)
 
 

@@ -63,9 +63,9 @@ describe('isWithinCooldown', () => {
 })
 
 describe('parseBoeCsvLatest', () => {
-  it('returns the latest non-empty IUMTLMV row in micro-units', () => {
+  it('returns the latest non-empty IUMBV42 row in micro-units', () => {
     const csv = [
-      'DATE,IUMTLMV,OTHER',
+      'DATE,IUMBV42,OTHER',
       '31 Jan 2026,4.82,1',
       '28 Feb 2026,4.65,2',
       '31 Mar 2026,,3',
@@ -73,8 +73,8 @@ describe('parseBoeCsvLatest', () => {
     assert.equal(parseBoeCsvLatest(csv), 46_500)
   })
 
-  it('throws when IUMTLMV column is missing or response has no data rows', () => {
-    assert.throws(() => parseBoeCsvLatest('DATE,OTHER\n31 Jan 2026,1'), /IUMTLMV column not found/)
-    assert.throws(() => parseBoeCsvLatest('DATE,IUMTLMV'), /No BoE data returned/)
+  it('throws when IUMBV42 column is missing or response has no data rows', () => {
+    assert.throws(() => parseBoeCsvLatest('DATE,OTHER\n31 Jan 2026,1'), /IUMBV42 column not found/)
+    assert.throws(() => parseBoeCsvLatest('DATE,IUMBV42'), /No BoE data returned/)
   })
 })

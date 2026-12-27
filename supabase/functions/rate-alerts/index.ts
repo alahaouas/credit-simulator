@@ -48,7 +48,7 @@ const ECB_COUNTRIES = new Set(['FR', 'DE', 'ES', 'IT', 'PT'])
 async function fetchEcbRate(country: string): Promise<number> {
   const url =
     `https://data-api.ecb.europa.eu/service/data/MIR/` +
-    `M.${country}.B.A2C.F.R.A.2250.EUR.N?lastNObservations=1&format=jsondata`
+    `M.${country}.B.A2C.P.R.A.2250.EUR.N?lastNObservations=1&format=jsondata`
   const res = await fetch(url, { signal: AbortSignal.timeout(ECB_FETCH_TIMEOUT_MS) })
   if (!res.ok) throw new Error(`ECB API error ${res.status} for ${country}`)
   const data = await res.json()
@@ -66,7 +66,7 @@ async function fetchEcbRate(country: string): Promise<number> {
 async function fetchBoeRate(): Promise<number> {
   const url =
     'https://www.bankofengland.co.uk/boeapps/database/_iadb-FromShowColumns.asp' +
-    '?csv.x=yes&Datefrom=01/Jan/2024&Dateto=now&SeriesCodes=IUMTLMV&CSVF=TN&UsingCodes=Y'
+    '?csv.x=yes&Datefrom=01/Jan/2024&Dateto=now&SeriesCodes=IUMBV42&CSVF=TN&UsingCodes=Y'
   const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
   if (!res.ok) throw new Error(`BoE API error ${res.status}`)
   return parseBoeCsvLatest(await res.text())

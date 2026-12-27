@@ -66,13 +66,13 @@ export function isWithinCooldown(
   return nowMs - lastMs < cooldownMs
 }
 
-/** Parse the latest non-empty IUMTLMV value from a Bank of England CSV body. */
+/** Parse the latest non-empty IUMBV42 value from a Bank of England CSV body. */
 export function parseBoeCsvLatest(csvText: string): number {
   const lines = csvText.trim().split('\n')
   if (lines.length < 2) throw new Error('No BoE data returned')
   const header = lines[0].split(',').map((h: string) => h.trim())
-  const rateCol = header.indexOf('IUMTLMV')
-  if (rateCol < 0) throw new Error('IUMTLMV column not found in BoE CSV')
+  const rateCol = header.indexOf('IUMBV42')
+  if (rateCol < 0) throw new Error('IUMBV42 column not found in BoE CSV')
   let lastValue: string | null = null
   for (let i = 1; i < lines.length; i++) {
     const parts = lines[i].split(',')
