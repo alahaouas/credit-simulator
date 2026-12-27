@@ -109,7 +109,9 @@ def _storage_options(uri: str | None) -> dict[str, Any]:
         return {
             "socket_connect_timeout": 2,
             "socket_timeout": 2,
-            "retry": Retry(NoBackoff(), 0),
+            # Once, at once: a connection kept by a frozen serverless instance is often
+            # dead by the next request.
+            "retry": Retry(NoBackoff(), 1),
         }
     return {}
 

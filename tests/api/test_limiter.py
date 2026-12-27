@@ -204,7 +204,24 @@ class TestStorageUnreachable:
         opts = _storage_options(uri)
         assert opts["socket_connect_timeout"] == 2
         assert opts["socket_timeout"] == 2
-        assert "retry" in opts
+
+    def test_one_dropped_connection_is_retried_but_not_an_outage(self):
+        retry = _storage_options("redis://localhost:6379")["retry"]
+
+        def failing(times):
+            outcomes = [redis.ConnectionError("dropped")] * times + ["ok"]
+
+            def call():
+                outcome = outcomes.pop(0)
+                if isinstance(outcome, Exception):
+                    raise outcome
+                return outcome
+
+            return call
+
+        assert retry.call_with_retry(failing(1), lambda error: None) == "ok"
+        with pytest.raises(redis.ConnectionError):
+            retry.call_with_retry(failing(2), lambda error: None)
 
     @pytest.mark.parametrize("uri", [None, "", "memory://"])
     def test_non_redis_storage_uses_empty_options(self, uri):
