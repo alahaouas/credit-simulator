@@ -24,7 +24,8 @@ export default function LoanChart({ rows }: { rows: AmortizationRow[] }) {
   return (
     <div className="mt-6">
       <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">{t('chart.balance_title')}</h3>
-      <ResponsiveContainer width="100%" height={260}>
+      <div className="h-[260px] w-full overflow-hidden">
+      <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 4, right: 16, left: 0, bottom: 4 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
           <XAxis
@@ -40,6 +41,7 @@ export default function LoanChart({ rows }: { rows: AmortizationRow[] }) {
           <Line type="monotone" dataKey="balance" stroke={lineColor} dot={false} strokeWidth={2} name={t('amort.closing')} />
         </LineChart>
       </ResponsiveContainer>
+      </div>
     </div>
   )
 }
