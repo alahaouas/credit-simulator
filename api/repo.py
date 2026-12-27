@@ -116,6 +116,10 @@ class Repo:
         rows = self._all(query, params)
         return rows[0] if rows else None
 
+    def check(self) -> None:
+        """Raise unless the database answers and the API may read its tables."""
+        self._all("select 1 from simulations limit 1")
+
     # ── Sign-in ──────────────────────────────────────────────────────────────
 
     def list_signing_keys(self) -> list[dict]:

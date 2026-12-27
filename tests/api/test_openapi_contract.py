@@ -12,6 +12,8 @@ client = TestClient(app)
 EXPECTED_MODELS = {
     "GET /api/alerts": "AlertListResponse",
     "POST /api/alerts": "AlertResponse",
+    "GET /api/health": "HealthResponse",
+    "GET /api/health/database": "HealthResponse",
     "GET /api/keys": "ApiKeySummaryResponse",
     "POST /api/keys": "CreatedApiKeyResponse",
     "GET /api/preferences": "UserPreferencesResponse",

@@ -473,6 +473,12 @@ All `Decimal` fields are returned as strings.
 
 ---
 
+## GET /api/health and GET /api/health/database
+
+For an uptime monitor. See [monitoring.md](monitoring.md).
+
+---
+
 ## OpenAPI / Swagger UI (E5)
 
 The API auto-generates OpenAPI 3.x documentation via FastAPI:

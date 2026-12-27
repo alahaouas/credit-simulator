@@ -121,6 +121,7 @@ The API ran on Render (free plan) until #257. The free instance slept after inac
 - [ ] Upstash Redis connected; `RATE_LIMIT_STORAGE_URL` (or `REDIS_URL`) and `TRUSTED_CLIENT_IP_HEADER=x-real-ip` set.
 - [ ] A sign-in link arrives by email and signs in on the site's own domain.
 - [ ] `/api/docs` loads on the site's own domain.
+- [ ] An uptime service watches the site: see [monitoring.md](monitoring.md).
 - [ ] `curl -sI https://credit-simulator-xi.vercel.app/robots.txt` returns `200`, not a `302` to `vercel.com/sso-api`.
 - [ ] `/robots.txt` and `/sitemap.xml` show the real domain, not `localhost`.
 - [ ] A simulation runs end-to-end, and the 11th heatmap call within a minute returns 429.
