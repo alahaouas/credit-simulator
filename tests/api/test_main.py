@@ -1,19 +1,31 @@
 """Tests for api/main.py — CORS origin configuration."""
 from __future__ import annotations
 
+import importlib
 import sys
 from unittest.mock import patch
 
 
+def _api_modules() -> dict:
+    return {name: mod for name, mod in sys.modules.items() if name.split(".")[0] == "api"}
+
+
 def _reload_app(env: dict[str, str]):
-    """Reload api.main with a patched environment to re-evaluate module-level CORS setup."""
-    with patch.dict("os.environ", env, clear=False):
-        # Force re-import so module-level _origins is recomputed
-        for mod in list(sys.modules):
-            if mod.startswith("api"):
-                del sys.modules[mod]
-        import api.main  # noqa: PLC0415
-        return api.main._origins
+    """Return api.main's CORS origins as computed with a patched environment.
+
+    The original modules are put back afterwards. Other test files hold references to
+    them, so patching "api.x" by name would otherwise miss the code those tests run.
+    """
+    originals = _api_modules()
+    for name in originals:
+        del sys.modules[name]
+    try:
+        with patch.dict("os.environ", env, clear=False):
+            return importlib.import_module("api.main")._origins
+    finally:
+        for name in _api_modules():
+            del sys.modules[name]
+        sys.modules.update(originals)
 
 
 class TestCorsOrigins:
@@ -50,8 +62,6 @@ class TestCorsOrigins:
 
         with pytest.raises(RuntimeError, match="ALLOWED_ORIGINS must not contain"):
             _reload_app({"ALLOWED_ORIGINS": "*"})
-        # Restore clean module state for subsequent tests
-        _reload_app({"ALLOWED_ORIGINS": ""})
 
 
 class TestSecurityHeaders:
