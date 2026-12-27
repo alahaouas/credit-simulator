@@ -26,7 +26,7 @@ People sign in with a link sent by email. [Better Auth](https://www.better-auth.
 
 ## Rules to keep
 
-- **Only four endpoints are exposed** (`answerEarly`). Better Auth has many more; add one there only when the site uses it.
+- **Only five endpoints are exposed** (`answerEarly`). Better Auth has many more; add one there only when the site uses it.
 - **A visitor without a session cookie never reaches the database.** `answerEarly` answers them: every anonymous simulation asks for a token, and would otherwise wake Neon.
 - **Issuer and audience** are the same constants in `web/lib/auth-server.ts` and `api/tokens.py`.
 - **Do not keep a token in component state:** it expires. Call `getAccessToken()` before each action.

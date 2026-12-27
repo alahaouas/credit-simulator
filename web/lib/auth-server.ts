@@ -105,6 +105,7 @@ const ENDPOINTS = new Set([
   'GET magic-link/verify',
   'GET token',
   'POST sign-out',
+  'GET ok', // for the uptime monitor, answered by the route (docs/monitoring.md)
 ])
 
 /**

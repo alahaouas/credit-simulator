@@ -94,7 +94,7 @@ test('auth page: explains why an emailed link did not work', async ({ page }) =>
 })
 
 test('sign-in endpoints the site does not use are not reachable', async ({ request }) => {
-  for (const path of ['get-session', 'jwks', 'ok', 'list-sessions']) {
+  for (const path of ['get-session', 'jwks', 'list-sessions']) {
     expect((await request.get(`/api/auth/${path}`)).status(), path).toBe(404)
   }
   expect((await request.post('/api/auth/sign-up/email', { data: {} })).status()).toBe(404)
@@ -104,4 +104,8 @@ test('a signed-out visitor is told so even without a database; signing in answer
   expect((await request.get('/api/auth/token')).status()).toBe(401)
   const link = await request.post('/api/auth/sign-in/magic-link', { data: { email: 'user@example.com' } })
   expect(link.status()).toBe(503)
+})
+
+test('the uptime check reports that sign-in is not configured', async ({ request }) => {
+  expect((await request.get('/api/auth/ok')).status()).toBe(503)
 })

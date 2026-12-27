@@ -63,6 +63,10 @@ def save(repo, user_id, result=RESULT, **meta) -> str:
     return sim_id
 
 
+def test_check_reads_as_the_api_role(repo):
+    repo.check()
+
+
 def test_signing_keys_leave_out_the_long_expired(db, repo):
     for key_id, expires in (("1", "null"), ("2", "now() - interval '1 hour'"), ("3", "now() - interval '2 days'")):
         db.execute(

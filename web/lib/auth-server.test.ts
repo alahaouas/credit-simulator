@@ -181,6 +181,7 @@ describe('answerEarly', () => {
     assert.equal(answer('POST', 'sign-in/magic-link'), undefined)
     assert.equal(answer('GET', 'magic-link/verify?token=x'), undefined)
     assert.equal(answer('POST', 'sign-out'), undefined)
+    assert.equal(answer('GET', 'ok'), undefined)
     assert.equal(answer('POST', 'token'), 404)
     assert.equal(answer('POST', 'sign-up/email'), 404)
     assert.equal(answer('GET', 'token/'), 404)
