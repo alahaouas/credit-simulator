@@ -16,6 +16,10 @@ In order:
 
 A request with `X-Forwarded-For` and neither of the settings above is **rejected with 503**, never keyed on the proxy's address. The log line says how many entries the header had (never the addresses), which is how `TRUSTED_PROXY_HOPS` is measured on a new host.
 
+## When Redis is unreachable
+
+Redis connections use bounded 2 s connect/read timeouts and one immediate retry, because a connection kept by a frozen serverless instance is often dead by the next request. If Redis still fails or times out during either a route rate-limit check or `limit_api_key_attempts`, the limiter fails closed with **503** (`Rate limiting service unavailable`) instead of falling back to per-instance memory or returning an unhandled 500. Only the exception type name is logged so the Redis host and credentials never appear in logs.
+
 ## Configuration on Vercel
 
 | Variable | Value |

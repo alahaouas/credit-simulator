@@ -50,6 +50,7 @@ class TestFetchECB:
         with patch("credit_simulator.fetcher.requests.get") as mock_get:
             mock_get.return_value = _mock_response(json_data=_ECB_JSON)
             rate = fetch_rate(country)
+        assert f"M.{country}.B.A2C.P.R.A.2250.EUR.N" in mock_get.call_args.args[0]
         assert rate == Decimal("0.035")
 
     def test_ecb_converts_percent_to_fraction(self):
@@ -136,7 +137,7 @@ class TestFetchECB:
 
 # ── BoE tests ─────────────────────────────────────────────────────────────────
 
-_BOE_CSV = "DATE,IUMTLMV\n01/Jan/2024,4.80\n01/Feb/2024,4.75\n01/Mar/2024,\n"
+_BOE_CSV = "DATE,IUMBV42\n01/Jan/2024,4.80\n01/Feb/2024,4.75\n01/Mar/2024,\n"
 
 
 class TestFetchBoE:
@@ -144,6 +145,7 @@ class TestFetchBoE:
         with patch("credit_simulator.fetcher.requests.get") as mock_get:
             mock_get.return_value = _mock_response(text=_BOE_CSV)
             rate = fetch_rate("GB")
+        assert "SeriesCodes=IUMBV42" in mock_get.call_args.args[0]
         # Last row with a value is Feb 2024: 4.75%
         assert rate == Decimal("4.75") / Decimal("100")
 
@@ -154,16 +156,16 @@ class TestFetchBoE:
         assert rate == Decimal("0.0475")
 
     def test_boe_missing_column_raises(self):
-        """If the IUMTLMV column is absent the parser must raise FetchError."""
+        """If the IUMBV42 column is absent the parser must raise FetchError."""
         bad_csv = "DATE,OTHER_SERIES\n01/Jan/2024,5.0\n"
         with patch("credit_simulator.fetcher.requests.get") as mock_get:
             mock_get.return_value = _mock_response(text=bad_csv)
-            with pytest.raises(FetchError, match="IUMTLMV"):
+            with pytest.raises(FetchError, match="IUMBV42"):
                 fetch_rate("GB")
 
     def test_boe_empty_body_raises(self):
         with patch("credit_simulator.fetcher.requests.get") as mock_get:
-            mock_get.return_value = _mock_response(text="DATE,IUMTLMV\n")
+            mock_get.return_value = _mock_response(text="DATE,IUMBV42\n")
             with pytest.raises(FetchError, match="No data returned"):
                 fetch_rate("GB")
 
@@ -176,7 +178,7 @@ class TestFetchBoE:
 
     def test_boe_parsing_error_raises(self):
         """Malformed numeric value in BoE response should trigger FetchError (via ValueError)."""
-        bad_csv = "DATE,IUMTLMV\n01/Jan/2024,INVALID\n"
+        bad_csv = "DATE,IUMBV42\n01/Jan/2024,INVALID\n"
         with patch("credit_simulator.fetcher.requests.get") as mock_get:
             mock_get.return_value = _mock_response(text=bad_csv)
             with pytest.raises(FetchError, match="Failed to parse Bank of England response"):

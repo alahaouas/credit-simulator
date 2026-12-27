@@ -10,11 +10,13 @@ Audit of the Playwright e2e suite (`web/e2e/`). Use this to resume work later.
   against `next dev`. Measured 2026-10-24 on CI (2 runs each): job 215-227 s with
   `next dev` vs 97-126 s with the production build; 4 workers instead of the default
   2 was no faster. System deps are only installed on a Playwright cache miss.
-- Watch: in 1 of 8 benchmark runs (production build, 4 workers),
-  `[mobile-chrome] csv-export.spec.ts:26` failed once with "Element is outside of
-  the viewport" on the "Show amortization schedule" button, then passed on retry.
-  That points at mobile layout or scroll timing, not worker count. If it recurs,
-  read the call log and screenshot in the `playwright-report` artifact.
+- Fixed: `[mobile-chrome] csv-export.spec.ts:26` previously flaked with
+  "Element is outside of the viewport" on "Show amortization schedule" because
+  `LoanChart`'s dynamic import mounted ~292 px of content above the button
+  between `scrollIntoViewIfNeeded()` and `click({ force: true })`. Reserving
+  the chart's height in the `dynamic()` `loading` placeholder, bounding the
+  chart container with `overflow-hidden`, and removing `{ force: true }`
+  stabilized the test and removed the layout shift.
 - Shared fixtures in `web/e2e/fixtures.ts` (mock responses, `goToResults()`,
   `mockSignedIn()`, `mockSignedOut()`).
 

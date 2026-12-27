@@ -20,7 +20,12 @@ import OpportunityCostPanel from '@/components/OpportunityCostPanel'
 import SweetSpotHeatmap from '@/components/SweetSpotHeatmap'
 import PurchaseTaxPanel from '@/components/PurchaseTaxPanel'
 
-const LoanChart = dynamic(() => import('@/components/LoanChart'), { ssr: false })
+const LoanChart = dynamic(() => import('@/components/LoanChart'), {
+  ssr: false,
+  // Reserve the chart's height (heading + 260px plot) while the recharts chunk
+  // loads so AmortizationTable below does not jump out of the viewport on mobile.
+  loading: () => <div className="mt-6 h-[292px]" aria-hidden="true" />,
+})
 
 const PREFERENCE_LABEL_KEY: Record<string, TranslationKey> = {
   balanced: 'pref.balanced',
