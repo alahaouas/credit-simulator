@@ -75,6 +75,8 @@ to the GitHub API only. Do not add an `actions/checkout` step to this file.
 
 ## Related configuration
 
+Every ecosystem has a **7-day cooldown**: Dependabot proposes a version only once it is 7 days old (3 days when nothing is configured). Green checks show that the site works, not that a package is honest, and harmful releases are usually withdrawn within days. The cooldown applies to routine updates only; security fixes are proposed at once.
+
 `.github/dependabot.yml` already groups npm minor/patch updates into a single
 `web-minor-patch` PR and ignores majors for `next`, `react`, `react-dom` and
 `@next/eslint-plugin-next` (kept on the same major as `next`). Grouping matters beyond noise: separate PRs that each touch
