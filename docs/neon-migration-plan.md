@@ -1,6 +1,15 @@
 # Technical Plan: Migrate `credit-simulator` from Supabase to Neon
 
-Status: proposed · 2026-12-27 · Not started
+Status: in progress · started 2026-12-27
+
+> [!NOTE]
+> **Decisions of 2026-12-27**
+> - **Migrate:** yes, to stop depending on a keep-alive job.
+> - **Sign-in: Option B, self-hosted Better Auth.** `@neon/auth` 0.10.0 fails the Phase 0 gate: npm refuses to install it next to Next 15.5 (`ERESOLVE`). `better-auth` 1.7.32 installs, adds no advisory, type-checks and builds. A test build completed a magic-link sign-in, sign-out, and a 15-minute EdDSA token that PyJWT verified.
+> - **User ids are kept.** Wherever this plan describes Option A (Neon Auth, trusted domains, `user_id_map`, `NEON_AUTH_*` variables), it no longer applies. The JWKS URL is `BETTER_AUTH_URL` + `/api/auth/jwks`; issuer and audience are `BETTER_AUTH_URL`.
+> - **Better Auth settings to keep in Phase 3:** `storeToken: 'hashed'` for magic links, `rateLimit.storage: 'database'` (memory is not shared between serverless instances), `generateId: 'uuid'`, 15-minute tokens.
+> - **Phase 1** is [#296](https://github.com/alahaouas/credit-simulator/pull/296).
+> - **Still open:** a domain, to email other users (§3.7).
 
 ## 1. Objectives & Constraints
 
@@ -54,7 +63,7 @@ flowchart LR
 
 #### 3.1 Auth Strategy: Neon Auth (Primary) vs Self-Hosted Better Auth (Fallback)
 
-| Criterion | Option A: **Neon Auth** (Managed Better Auth) — *Recommended* | Option B: Self-Hosted **Better Auth** in `web/` |
+| Criterion | Option A: **Neon Auth** (Managed Better Auth) — *Rejected: needs Next 16* | Option B: Self-Hosted **Better Auth** in `web/` — *Chosen* |
 |---|---|---|
 | **Cost** | $0/month (included on Neon Free, supports Magic Links + JWKS). | $0/month. |
 | **Next.js version** | **Open:** [`@neon/auth`](https://neon.com/docs/auth/quick-start/nextjs-api-only) 0.10.0 declares the optional peer `next >= 16`; this repo is on 15.5. Neon's guide mentions `middleware.ts` for earlier versions, so it may work. | `better-auth` accepts Next 14, 15 and 16. |
@@ -314,6 +323,4 @@ Rehearse steps 3 to 6 once against the Neon `dev` branch.
 
 ## 7. Open Decisions
 
-1. **Migrate at all?** With the keep-alive workflow running again, Supabase free covers today's needs. The phases above add up to 5 to 6.5 days.
-2. **Auth provider choice:** Start with the Phase 0 spike on **Neon Auth (Option A)**, or go straight to **Self-Hosted Better Auth (Option B)**, which supports Next 15 today and keeps the user ids?
-3. **Domain:** Buy one (needed for emails to other users, §3.7), or accept Neon's shared sender and no rate-alert emails to others for now?
+**Domain:** Resend can only email other users from a [verified domain](https://resend.com/docs/dashboard/domains/introduction). Buy one before cut-over, or accept that only the Resend account's own address can sign in and receive alerts for now.
