@@ -4,6 +4,36 @@ Tracked follow-up items from the December 2026 codebase review (P0/P1 items were
 
 ---
 
+## Manual steps (repository owner)
+
+These need access to a dashboard, or a check on the live site. No pull request can do them.
+
+### Keep the live site up
+
+- [ ] **Re-enable "Supabase Keep-Alive"** (GitHub → Actions → Supabase Keep-Alive → Enable workflow). It is disabled and last ran on 2026-10-03. Supabase pauses a free project after a week without activity, which is what took sign-in, history, alerts and share links down in December 2026.
+- [x] **Restore the Supabase project** `dqfdjtrcxobhwdnxmorh`. Done on 2026-12-27: the live API reads from it again.
+- [x] **Reinstall Upstash Redis and redeploy.** Done on 2026-12-27: free plan, Frankfurt, database `credit-simulator-ratelimit`.
+
+### Deployments
+
+- [ ] **Re-enable and run "Deploy to Supabase"** (GitHub → Actions). It is disabled and last ran on 2026-09-10. Until it runs, the rate-alert fixes and the migration `010_simulation_stats_rpc.sql` are not live.
+- [ ] **Allow `/auth/callback**` in Supabase** (Auth → URL Configuration → Redirect URLs), needed before any page links to `/auth?next=...`. See [`docs/supabase-setup.md`](docs/supabase-setup.md).
+
+### Checks on the live site
+
+- [ ] **History:** sign in, run a simulation from the form, and check that it appears in `/history`.
+- [ ] **Share links:** share that simulation, reload `/history`, and check that the link and its Revoke button are still there.
+- [ ] **Rate alerts:** after the Supabase deploy, read the `rate-alerts` function's logs after its next daily run (09:00 UTC).
+- [ ] **Dependabot:** on the next patch or minor pull request, check that the auto-merge workflow runs and that GitHub accepts the merge.
+
+### Decisions
+
+- [ ] **Euro rate series.** The live rates for FR, DE, ES, IT and PT use the ECB series for loans fixed for one year or less (code `F`). For long fixed-rate mortgages, the series over 10 years (`P`) fits better: for France in October 2026, 3.24% instead of 3.90%. This also decides when rate alerts are sent.
+- [ ] **UK rate series.** `IUMTLMV` is a revert-to-rate, the variable rate borrowers move to after their initial deal (6.73% in November 2026), not the rate on new mortgages. Keep it, or choose a series for new fixed-rate loans.
+- [ ] **What the API should do when Redis is unreachable.** Today it fails with a 500. Options: answer 503 with a clear message, or fall back to a per-instance limit so that simulations keep working with weaker protection.
+
+---
+
 ## Security & Infrastructure
 
 - [x] **Add Python dependency vulnerability audit to CI** — [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
