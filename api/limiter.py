@@ -22,12 +22,19 @@ from __future__ import annotations
 
 import logging
 import os
+from typing import Any
 
+import redis
 from fastapi import HTTPException, Request
 from limits import parse
+from limits.errors import StorageError
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 from slowapi import Limiter
 
 logger = logging.getLogger(__name__)
+
+_STORAGE_ERRORS = (redis.RedisError, StorageError)
 
 
 def _storage_uri() -> str | None:
@@ -97,7 +104,38 @@ def client_ip_key(request: Request) -> str:
     return f"ip:{entries[-hops]}"
 
 
-limiter = Limiter(key_func=client_key, storage_uri=_storage_uri() or "memory://")
+def _storage_options(uri: str | None) -> dict[str, Any]:
+    if uri and uri.startswith(("redis://", "rediss://")):
+        return {
+            "socket_connect_timeout": 2,
+            "socket_timeout": 2,
+            "retry": Retry(NoBackoff(), 0),
+        }
+    return {}
+
+
+def _storage_unavailable(exc: Exception) -> HTTPException:
+    # Type only: a connection error's message can contain the Redis host or credentials.
+    logger.error("rate-limit storage unreachable: %s", type(exc).__name__)
+    return HTTPException(status_code=503, detail="Rate limiting service unavailable")
+
+
+class _FailClosedLimiter(Limiter):
+    """Limiter that turns unreachable-storage errors into HTTP 503."""
+
+    def _check_request_limit(self, request, endpoint_func, in_middleware=True):
+        try:
+            super()._check_request_limit(request, endpoint_func, in_middleware)
+        except _STORAGE_ERRORS as exc:
+            raise _storage_unavailable(exc) from exc
+
+
+_uri = _storage_uri()
+limiter = _FailClosedLimiter(
+    key_func=client_key,
+    storage_uri=_uri or "memory://",
+    storage_options=_storage_options(_uri),
+)
 
 _API_KEY_ATTEMPTS = parse("60/minute")
 
@@ -109,7 +147,12 @@ def limit_api_key_attempts(request: Request) -> None:
     dependency, before any ``@limiter.limit`` on the route. The caller is not
     identified yet, so the bucket is always the address.
     """
-    if not limiter.limiter.hit(_API_KEY_ATTEMPTS, "api-key-auth", client_ip_key(request)):
+    key = client_ip_key(request)
+    try:
+        allowed = limiter.limiter.hit(_API_KEY_ATTEMPTS, "api-key-auth", key)
+    except _STORAGE_ERRORS as exc:
+        raise _storage_unavailable(exc) from exc
+    if not allowed:
         raise HTTPException(
             status_code=429,
             detail="Too many API key requests",
