@@ -27,7 +27,7 @@ FRESH_SECONDS = 12 * 3600
 STALE_SECONDS = 7 * 24 * 3600
 
 # Change the version when a country moves to another series, so old values are not reused.
-_KEY_PREFIX = "live-rate:v1:"
+_KEY_PREFIX = "live-rate:v2:"
 
 _memory: dict[str, tuple[float, Decimal]] = {}
 

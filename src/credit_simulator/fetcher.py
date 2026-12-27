@@ -32,13 +32,16 @@ def has_live_source(country: str) -> bool:
 
 
 # ECB Data Portal endpoint template
-# Series: MIR.M.{CC}.B.A2C.F.R.A.2250.EUR.N
-# monthly · country · new business · housing loans · annualised agreed rate · households · EUR
+# Series: MIR.M.{CC}.B.A2C.P.R.A.2250.EUR.N
+# monthly · country · new business · housing loans · initial rate fixation > 10y · annualised agreed rate · households · EUR
 _ECB_URL = (
     "https://data-api.ecb.europa.eu/service/data/MIR/"
-    "M.{cc}.B.A2C.F.R.A.2250.EUR.N"
+    "M.{cc}.B.A2C.P.R.A.2250.EUR.N"
     "?lastNObservations=1&format=jsondata"
 )
+
+# Bank of England — monthly quoted 5-year fixed residential mortgage rate (75% LTV)
+_BOE_SERIES = "IUMBV42"
 
 # FRED — 30-year fixed mortgage rate
 _FRED_SERIES = "MORTGAGE30US"
@@ -98,13 +101,13 @@ def _fetch_ecb(country_code: str) -> Decimal:
 
 
 def _fetch_boe() -> Decimal:
-    """Fetch GB effective mortgage rate from Bank of England.
+    """Fetch GB fixed-rate mortgage benchmark from Bank of England.
 
-    Uses the BoE Statistics API (series IUMTLMV — effective rate on new mortgages).
+    Uses the BoE Statistics API (series IUMBV42 — 5-year fixed mortgage, 75% LTV).
     """
     url = (
         "https://www.bankofengland.co.uk/boeapps/database/_iadb-FromShowColumns.asp"
-        "?csv.x=yes&Datefrom=01/Jan/2024&Dateto=now&SeriesCodes=IUMTLMV&CSVF=TN&UsingCodes=Y"
+        f"?csv.x=yes&Datefrom=01/Jan/2024&Dateto=now&SeriesCodes={_BOE_SERIES}&CSVF=TN&UsingCodes=Y"
     )
     try:
         resp = requests.get(url, headers=_HEADERS, timeout=_TIMEOUT)
@@ -119,10 +122,10 @@ def _fetch_boe() -> Decimal:
         # Locate the rate column by header name, not by position.
         header = [h.strip() for h in lines[0].split(",")]
         try:
-            rate_col = header.index("IUMTLMV")
+            rate_col = header.index(_BOE_SERIES)
         except ValueError as err:
             raise FetchError(
-                f"Expected column 'IUMTLMV' not found in BoE CSV header: {header}"
+                f"Expected column '{_BOE_SERIES}' not found in BoE CSV header: {header}"
             ) from err
         last_value = None
         for line in lines[1:]:

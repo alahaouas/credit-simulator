@@ -28,9 +28,9 @@ These need access to a dashboard, or a check on the live site. No pull request c
 
 ### Decisions
 
-- [ ] **Euro rate series.** The live rates for FR, DE, ES, IT and PT use the ECB series for loans fixed for one year or less (code `F`). For long fixed-rate mortgages, the series over 10 years (`P`) fits better: for France in October 2026, 3.24% instead of 3.90%. This also decides when rate alerts are sent.
-- [ ] **UK rate series.** `IUMTLMV` is a revert-to-rate, the variable rate borrowers move to after their initial deal (6.73% in November 2026), not the rate on new mortgages. Keep it, or choose a series for new fixed-rate loans.
-- [ ] **What the API should do when Redis is unreachable.** Today it fails with a 500. Options: answer 503 with a clear message, or fall back to a per-instance limit so that simulations keep working with weaker protection.
+- [x] **Euro rate series.** Now the ECB series for loans fixed for more than 10 years (code `P`), instead of one year or less (`F`).
+- [x] **UK rate series.** Now `IUMBV42`, new 5-year fixed-rate loans at 75% loan-to-value, instead of the revert-to-rate `IUMTLMV`.
+- [x] **What the API should do when Redis is unreachable.** It answers 503. See [`docs/rate-limiting.md`](docs/rate-limiting.md).
 
 ---
 
