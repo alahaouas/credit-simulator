@@ -70,12 +70,12 @@ export function createRateAlertsHandler(deps: RateAlertsDeps): (req: Request) =>
       })
     }
 
-    // Fetch each unique country's rate once
+    // Fetch each unique country's rate once, in parallel: one after another, five slow
+    // ECB answers could exceed the function's time limit.
     const countries = [...new Set(alerts.map((a) => a.country))]
-    const rates: Record<string, number | null> = {}
-    for (const country of countries) {
-      rates[country] = await deps.fetchRate(country)
-    }
+    const rates: Record<string, number | null> = Object.fromEntries(
+      await Promise.all(countries.map(async (c) => [c, await deps.fetchRate(c)] as const)),
+    )
 
     const nowMs = now()
     const notifiedAtIso = new Date(nowMs).toISOString()

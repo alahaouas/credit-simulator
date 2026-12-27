@@ -8,19 +8,19 @@ import pytest
 from api.db import get_db
 from api.limiter import limiter
 from api.main import app
-from api.routes.profiles import clear_rate_cache
+from api.rate_cache import clear_memory
 
 
 @pytest.fixture(autouse=True)
 def _reset_rate_limiter():
-    """Clear slowapi's in-memory rate-limit counters and refresh TTL cache before every test.
+    """Clear slowapi's in-memory rate-limit counters and cached live rates before every test.
 
     Without this, tests sharing the same TestClient "IP" accumulate
     request counts across the whole test session and start tripping
     429s well before a minute of wall-clock time has passed.
     """
     limiter.reset()
-    clear_rate_cache()
+    clear_memory()
     yield
 
 

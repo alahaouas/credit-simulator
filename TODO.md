@@ -10,7 +10,7 @@ These need access to a dashboard, or a check on the live site. No pull request c
 
 ### Keep the live site up
 
-- [ ] **Re-enable "Supabase Keep-Alive"** (GitHub → Actions → Supabase Keep-Alive → Enable workflow). It is disabled and last ran on 2026-10-03. Supabase pauses a free project after a week without activity, which is what took sign-in, history, alerts and share links down in December 2026.
+- [x] **Re-enable "Supabase Keep-Alive".** Done on 2026-12-27; it runs daily. Supabase pauses a free project after a week without activity, and GitHub disables scheduled workflows after 60 days without repository activity, so re-enable it after a long quiet period.
 - [x] **Restore the Supabase project** `dqfdjtrcxobhwdnxmorh`. Done on 2026-12-27: the live API reads from it again.
 - [x] **Reinstall Upstash Redis and redeploy.** Done on 2026-12-27: free plan, Frankfurt, database `credit-simulator-ratelimit`.
 

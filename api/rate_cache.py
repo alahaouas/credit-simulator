@@ -1,0 +1,88 @@
+"""Cache of live mortgage rates, shared between serverless instances through Redis.
+
+The sources publish weekly or monthly, but can take many seconds to answer. Entries
+live in this process and, when the rate limiter has a Redis URL, in Redis too. Redis
+is best effort here: if it fails, the caller fetches from the source as if nothing
+was cached.
+"""
+from __future__ import annotations
+
+import functools
+import json
+import logging
+import time
+from decimal import Decimal, InvalidOperation
+
+import redis
+from redis.backoff import NoBackoff
+from redis.retry import Retry
+
+from .limiter import _storage_uri
+
+logger = logging.getLogger(__name__)
+
+FRESH_SECONDS = 12 * 3600
+# How long an entry may still be served when the source fails.
+STALE_SECONDS = 7 * 24 * 3600
+
+# Change the version when a country moves to another series, so old values are not reused.
+_KEY_PREFIX = "live-rate:v1:"
+
+_memory: dict[str, tuple[float, Decimal]] = {}
+
+
+@functools.cache
+def _client(url: str) -> redis.Redis:
+    return redis.Redis.from_url(
+        url,
+        socket_connect_timeout=1,
+        socket_timeout=1,
+        retry=Retry(NoBackoff(), 0),
+    )
+
+
+def _shared_store() -> redis.Redis | None:
+    url = _storage_uri()
+    if url is None or not url.startswith(("redis://", "rediss://")):
+        return None
+    return _client(url)
+
+
+def get_cached_rate(country: str, max_age: float) -> Decimal | None:
+    """Return the cached rate for *country* if it is at most *max_age* seconds old."""
+    oldest = time.time() - max_age
+    entry = _memory.get(country)
+    if entry is not None and entry[0] >= oldest:
+        return entry[1]
+    try:
+        store = _shared_store()
+        raw = store.get(_KEY_PREFIX + country) if store is not None else None
+        if raw is None:
+            return None
+        data = json.loads(raw)
+        entry = (float(data["fetched_at"]), Decimal(data["rate"]))
+    except (redis.RedisError, ValueError, KeyError, TypeError, InvalidOperation) as exc:
+        # Type only: a connection error's message can contain the host.
+        logger.warning("live-rate cache read failed: %s", type(exc).__name__)
+        return None
+    if entry[0] < oldest:
+        return None
+    _memory[country] = entry
+    return entry[1]
+
+
+def store_rate(country: str, rate: Decimal) -> None:
+    fetched_at = time.time()
+    _memory[country] = (fetched_at, rate)
+    try:
+        store = _shared_store()
+        if store is not None:
+            value = json.dumps({"fetched_at": fetched_at, "rate": str(rate)})
+            store.set(_KEY_PREFIX + country, value, ex=STALE_SECONDS)
+    except (redis.RedisError, ValueError) as exc:
+        logger.warning("live-rate cache write failed: %s", type(exc).__name__)
+
+
+def clear_memory() -> None:
+    """Forget this process's entries (used in tests)."""
+    _memory.clear()
