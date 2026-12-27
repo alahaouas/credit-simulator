@@ -44,8 +44,8 @@ the URL is still in the index, as a known-bad one. Only the `robots` directive
 keeps it out.
 
 `/compare` is in this list although it looks like a feature page. It is listed
-with the private routes because it reads saved simulations through
-`supabase.auth.getSession()` and redirects when there is none.
+with the private routes because it reads saved simulations with
+the visitor's sign-in token and redirects when there is none.
 
 ## Per-page metadata and the `'use client'` trap
 

@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase'
+import { getAccessToken } from '@/lib/auth'
 import {
   listSimulations, deleteSimulation, getSimulation, updateSimulationMeta,
   getSimulationStats,
@@ -106,22 +106,20 @@ export default function HistoryPage() {
   }
 
   const load = useCallback(async (query: string) => {
-    const supabase = createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) { router.replace('/auth'); return }
     try {
+      const accessToken = await getAccessToken()
+      if (!accessToken) { router.replace('/auth'); return }
       const [page, statsData] = await Promise.all([
-        listSimulations(session.access_token, query ? { search: query } : undefined),
-        getSimulationStats(session.access_token),
+        listSimulations(accessToken, query ? { search: query } : undefined),
+        getSimulationStats(accessToken),
       ])
       setItems(page.items)
       setNextCursor(page.next_cursor)
       setStats(statsData)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t('error.generic'))
-    } finally {
-      setLoading(false)
     }
+    setLoading(false)
   }, [router, t])
 
   useEffect(() => { load('') }, [load])
@@ -138,12 +136,11 @@ export default function HistoryPage() {
 
   async function handleLoadMore() {
     if (!nextCursor) return
-    const supabase = createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
     setLoadingMore(true)
     try {
-      const page = await listSimulations(session.access_token, {
+      const accessToken = await getAccessToken()
+      if (!accessToken) return
+      const page = await listSimulations(accessToken, {
         ...(search ? { search } : {}),
         cursor: nextCursor,
       })
@@ -158,12 +155,11 @@ export default function HistoryPage() {
 
   async function handleDelete(id: string) {
     if (!window.confirm(t('history.confirm_delete') || 'Are you sure you want to delete this simulation?')) return
-    const supabase = createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
     setDeleting(id)
     try {
-      await deleteSimulation(id, session.access_token)
+      const accessToken = await getAccessToken()
+      if (!accessToken) return
+      await deleteSimulation(id, accessToken)
       setItems(prev => prev.filter(s => s.id !== id))
       if (stats) setStats(s => s ? { ...s, total_count: s.total_count - 1 } : s)
     } catch (e) {
@@ -174,11 +170,10 @@ export default function HistoryPage() {
   }
 
   async function handleView(id: string) {
-    const supabase = createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
     try {
-      const sim = await getSimulation(id, session.access_token)
+      const accessToken = await getAccessToken()
+      if (!accessToken) return
+      const sim = await getSimulation(id, accessToken)
       storeResultSession(
         { result: sim.result, sweet_spot: null, schedule: sim.schedule ?? null },
         sim.inputs ?? null
@@ -190,11 +185,10 @@ export default function HistoryPage() {
   }
 
   async function handleClone(id: string) {
-    const supabase = createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
     try {
-      const sim = await getSimulation(id, session.access_token)
+      const accessToken = await getAccessToken()
+      if (!accessToken) return
+      const sim = await getSimulation(id, accessToken)
       sessionStorage.setItem(SESSION_CLONE_KEY, JSON.stringify(sim.inputs))
       router.push('/simulate')
     } catch (e) {
@@ -216,14 +210,13 @@ export default function HistoryPage() {
   }
 
   async function saveEdit(id: string) {
-    const supabase = createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
     const tags = editTags.split(',').map(s => s.trim()).filter(Boolean)
     setSaving(true)
     try {
+      const accessToken = await getAccessToken()
+      if (!accessToken) return
       const updated = await updateSimulationMeta(
-        id, { name: editName.trim() || null, tags }, session.access_token,
+        id, { name: editName.trim() || null, tags }, accessToken,
       )
       setItems(prev => prev.map(s =>
         s.id === id ? { ...s, name: updated.name, tags: updated.tags } : s,

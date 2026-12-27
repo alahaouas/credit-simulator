@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase'
+import { getAccessToken } from '@/lib/auth'
 import { listApiKeys, createApiKey, deleteApiKey, ApiError, ApiKey, CreatedApiKey } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { LocaleToggle } from '@/components/LocaleToggle'
@@ -27,16 +27,14 @@ export default function SettingsPage() {
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    const supabase = createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) { router.replace('/auth'); return }
     try {
-      setKeys(await listApiKeys(session.access_token))
+      const accessToken = await getAccessToken()
+      if (!accessToken) { router.replace('/auth'); return }
+      setKeys(await listApiKeys(accessToken))
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t('error.generic'))
-    } finally {
-      setLoading(false)
     }
+    setLoading(false)
   }, [router, t])
 
   useEffect(() => { load() }, [load])
@@ -45,13 +43,12 @@ export default function SettingsPage() {
     e.preventDefault()
     const name = newKeyName.trim()
     if (!name) return
-    const supabase = createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
     setCreating(true)
     setError(null)
     try {
-      const created = await createApiKey(name, session.access_token)
+      const accessToken = await getAccessToken()
+      if (!accessToken) return
+      const created = await createApiKey(name, accessToken)
       setNewKey(created)
       setKeys(prev => [created, ...prev])
       setNewKeyName('')
@@ -64,12 +61,11 @@ export default function SettingsPage() {
 
   async function handleDelete(id: string) {
     if (!window.confirm(t('settings.confirm_delete') || 'Are you sure you want to delete this API key?')) return
-    const supabase = createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
     setDeleting(id)
     try {
-      await deleteApiKey(id, session.access_token)
+      const accessToken = await getAccessToken()
+      if (!accessToken) return
+      await deleteApiKey(id, accessToken)
       setKeys(prev => prev.filter(k => k.id !== id))
       if (newKey?.id === id) setNewKey(null)
     } catch (e) {

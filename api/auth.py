@@ -1,14 +1,13 @@
 """FastAPI authentication dependencies.
 
 Supports two auth schemes:
-- Bearer <supabase_jwt>  — via Authorization header
-- csim_<hex>            — API key via X-Api-Key header (E3)
+- Bearer <jwt>  — sign-in token of the web app, via Authorization header (api/tokens.py)
+- csim_<hex>    — API key via X-Api-Key header (E3)
 
 Failure semantics (per the security-controls rule: a check that cannot resolve
 its required context must reject, not silently fall back):
-- Invalid / expired token              → return None  (request treated as anonymous)
-- Auth backend reachable but rejecting → return None  (anonymous)
-- Auth backend errored / unreachable   → HTTP 503     (never silent fallback)
+- Invalid / expired token or key → return None  (request treated as anonymous)
+- Database not configured or down → HTTP 503    (never silent fallback)
 """
 from __future__ import annotations
 
@@ -20,29 +19,12 @@ from typing import Annotated
 from fastapi import Depends, Header, HTTPException, Request
 
 from .constants import API_KEY_PREFIX
-from .db import get_auth_client, get_repo
+from .db import get_repo
 from .limiter import limit_api_key_attempts
 from .repo import Repo
+from .tokens import verify_token
 
 logger = logging.getLogger(__name__)
-
-# supabase-py >= 2.x moved AuthApiError from gotrue.errors to supabase_auth.errors.
-# Try supabase_auth first, then legacy gotrue, falling back to a sentinel only if
-# neither package is installed.
-try:
-    from supabase_auth.errors import AuthApiError as _AuthRejected  # type: ignore[import-not-found]
-except ImportError:  # pragma: no cover - legacy supabase-py fallback
-    try:
-        from gotrue.errors import AuthApiError as _AuthRejected  # type: ignore[import-not-found]
-    except ImportError:
-        class _AuthRejected(Exception):
-            pass
-
-AuthRejected = _AuthRejected
-
-# AuthApiError also covers GoTrue's own 429 and 500 responses. Only these statuses
-# say something about the token; the rest are backend failures (503).
-_TOKEN_REJECTED_STATUSES = frozenset({400, 401, 403, 404})
 
 _API_KEY_SALT = b"credit-simulator/api-key/v1"
 # Keys are 256 random bits, so a fast keyed hash would be as safe. PBKDF2 stays because
@@ -65,19 +47,17 @@ def optional_user(
     request: Request,
     authorization: Annotated[str | None, Header()] = None,
     x_api_key: Annotated[str | None, Header()] = None,
-    auth_client=Depends(get_auth_client),
     repo: Repo | None = Depends(get_repo),
 ) -> str | None:
     """Return the authenticated user's UUID, or None for anonymous requests.
 
     Checks Bearer token first, then X-Api-Key.
-    Raises 503 if auth material is provided but its backend is not configured,
-    or if the auth backend errors unexpectedly, and 429 when one address sends
-    too many API keys.
+    Raises 503 if auth material is provided but the database is not configured
+    or fails, and 429 when one address sends too many API keys.
     A verified user id is also stored on ``request.state.user_id``, which the
     rate limiter uses as the bucket key (api/limiter.py).
     """
-    user_id = _resolve_user(request, authorization, x_api_key, auth_client, repo)
+    user_id = _resolve_user(request, authorization, x_api_key, repo)
     request.state.user_id = user_id
     return user_id
 
@@ -86,27 +66,17 @@ def _resolve_user(
     request: Request,
     authorization: str | None,
     x_api_key: str | None,
-    auth_client,
     repo: Repo | None,
 ) -> str | None:
-    # --- Bearer token (Supabase JWT) ---
+    # --- Bearer token ---
     if authorization is not None and authorization.startswith("Bearer "):
-        if auth_client is None:
+        if repo is None:
             raise HTTPException(status_code=503, detail="Authentication service not configured")
-        token = authorization.removeprefix("Bearer ")
         try:
-            resp = auth_client.auth.get_user(token)
+            return verify_token(authorization.removeprefix("Bearer "), repo)
         except Exception as exc:
-            if (
-                isinstance(exc, AuthRejected)
-                and getattr(exc, "status", None) in _TOKEN_REJECTED_STATUSES
-            ):
-                return None
-            logger.warning("auth backend error verifying Bearer token: %s", exc)
+            logger.warning("database error verifying Bearer token: %s", type(exc).__name__)
             raise HTTPException(status_code=503, detail="Authentication service error") from exc
-        if resp is None or resp.user is None:
-            return None
-        return str(resp.user.id)
 
     # --- API key ---
     if x_api_key is not None:

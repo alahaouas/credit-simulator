@@ -52,13 +52,13 @@ class TestUnreachableDatabase:
         assert client.post("/api/simulate", json=BASE).status_code == 200
         assert connections == []
 
-    def test_signed_in_simulation_still_returns_its_result(self, auth_client, connections):
+    def test_signed_in_request_is_503_after_one_retry(self, connections):
         resp = client.post("/api/simulate", json=BASE, headers={"Authorization": BEARER})
-        assert resp.status_code == 200
-        assert len(connections) == 2  # one retry
+        assert resp.status_code == 503
+        assert len(connections) == 2
 
-    def test_data_routes_answer_503_without_leaking_the_host(self, auth_client):
-        resp = client.get("/api/alerts", headers={"Authorization": BEARER})
+    def test_public_share_link_answers_503_without_leaking_the_host(self):
+        resp = client.get("/api/share/some-token")
         assert resp.status_code == 503
         assert resp.json() == {"detail": "Database unavailable"}
         assert resp.headers["X-Content-Type-Options"] == "nosniff"

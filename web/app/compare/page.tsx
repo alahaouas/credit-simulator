@@ -3,7 +3,7 @@
 import { useEffect, useState, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase'
+import { getAccessToken } from '@/lib/auth'
 import { getSimulation, ApiError, OptimizedResult, LoanPlan } from '@/lib/api'
 import { fmtCurrency } from '@/lib/calculators'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
@@ -190,11 +190,10 @@ function CompareInner() {
     }
 
     async function load() {
-      const supabase = createClient()
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) { router.replace('/auth'); return }
       try {
-        const results = await Promise.all(ids.map(id => getSimulation(id, session.access_token)))
+        const accessToken = await getAccessToken()
+        if (!accessToken) { router.replace('/auth'); return }
+        const results = await Promise.all(ids.map(id => getSimulation(id, accessToken)))
         setSims(results.map(r => ({
           id: r.id,
           created_at: r.created_at,
@@ -204,9 +203,8 @@ function CompareInner() {
         })))
       } catch (e) {
         setError(e instanceof ApiError ? e.message : t('compare.error'))
-      } finally {
-        setLoading(false)
       }
+      setLoading(false)
     }
 
     load()

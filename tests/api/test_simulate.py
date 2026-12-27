@@ -15,9 +15,8 @@ from decimal import Decimal
 
 from fastapi.testclient import TestClient
 
-from api.db import get_auth_client
 from api.main import app
-from tests.api.conftest import BASE, BEARER, USER_ID, make_auth_client
+from tests.api.conftest import BASE, BEARER, USER_ID
 
 client = TestClient(app)
 
@@ -304,23 +303,18 @@ class TestSimulateWithAuth:
         assert resp.status_code == 200
 
     def test_invalid_token_treated_as_anonymous(self, repo):
-        unknown = make_auth_client(invalid_token=True)
-        app.dependency_overrides[get_auth_client] = lambda: unknown
         resp = client.post("/api/simulate", json=BASE, headers={"Authorization": "Bearer bad"})
         assert resp.status_code == 200
         repo.save_simulation.assert_not_called()
 
     def test_auth_backend_error_returns_503(self, repo):
         """Per security-controls rule: auth check that can't resolve must reject."""
-        failing = make_auth_client(error=Exception("auth backend unreachable"))
-        app.dependency_overrides[get_auth_client] = lambda: failing
-        resp = client.post(
-            "/api/simulate", json=BASE, headers={"Authorization": "Bearer anything"}
-        )
+        repo.list_signing_keys.side_effect = Exception("database unreachable")
+        resp = client.post("/api/simulate", json=BASE, headers={"Authorization": BEARER})
         assert resp.status_code == 503
 
-    def test_auth_header_without_supabase_returns_503(self):
-        # No override → sign-in is not configured → 503
+    def test_auth_header_without_database_returns_503(self):
+        # No override → no database is configured → 503
         resp = client.post(
             "/api/simulate", json=BASE,
             headers={"Authorization": "Bearer some-token"},
@@ -465,17 +459,17 @@ class TestSimulateHeatmap:
     def test_infeasible_inputs_return_422(self):
         assert client.post("/api/simulate/heatmap", json=INFEASIBLE_PAYLOAD).status_code == 422
 
-    def test_resolves_optional_user_for_rate_limit_bucket(self, auth_client):
+    def test_resolves_optional_user_for_rate_limit_bucket(self, repo):
         """Authenticated callers go through optional_user so limiter keys on user:<id>."""
         resp = client.post("/api/simulate/heatmap", json=BASE, headers={"Authorization": BEARER})
         assert resp.status_code == 200
-        auth_client.auth.get_user.assert_called_once()
+        repo.list_signing_keys.assert_called_once()
 
-    def test_auth_backend_error_returns_503(self, auth_client):
-        auth_client.auth.get_user.side_effect = Exception("auth backend unreachable")
+    def test_auth_backend_error_returns_503(self, repo):
+        repo.list_signing_keys.side_effect = Exception("database unreachable")
         resp = client.post(
             "/api/simulate/heatmap",
             json=BASE,
-            headers={"Authorization": "Bearer anything"},
+            headers={"Authorization": BEARER},
         )
         assert resp.status_code == 503

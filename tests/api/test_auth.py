@@ -6,48 +6,30 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
-from api.auth import AuthRejected
-from api.db import get_auth_client
 from api.main import app
-from tests.api.conftest import BASE, USER_ID, make_auth_client
+from tests.api.conftest import BASE, BEARER, USER_ID, make_token
 
 client = TestClient(app)
 
 
-class TestBearerAuthRejection:
-    def test_auth_rejected_is_real_supabase_auth_api_error(self):
-        """Regression guard: AuthRejected must match supabase_auth.errors.AuthApiError."""
-        from supabase_auth.errors import AuthApiError
+class TestBearerToken:
+    def test_valid_token_acts_for_its_user(self, repo):
+        assert client.get("/api/alerts", headers={"Authorization": BEARER}).status_code == 200
+        repo.list_alerts.assert_called_once_with(USER_ID)
 
-        assert issubclass(AuthApiError, AuthRejected)
-
-    def test_supabase_auth_api_error_treated_as_unauthenticated_not_503(self, repo):
-        """An expired/invalid JWT raising AuthApiError must return 401 (never 503)."""
-        from supabase_auth.errors import AuthApiError
-
-        rejecting = make_auth_client(error=AuthApiError("invalid JWT", 401, None))
-        app.dependency_overrides[get_auth_client] = lambda: rejecting
-
-        resp = client.get("/api/alerts", headers={"Authorization": "Bearer expired.jwt"})
-        assert resp.status_code == 401
+    def test_expired_token_is_unauthenticated_not_503(self, repo):
+        headers = {"Authorization": f"Bearer {make_token(exp=1)}"}
+        assert client.get("/api/alerts", headers=headers).status_code == 401
 
         sim_resp = client.post(
-            "/api/simulate",
-            json={**BASE, "include_sweet_spot": False},
-            headers={"Authorization": "Bearer expired.jwt"},
+            "/api/simulate", json={**BASE, "include_sweet_spot": False}, headers=headers
         )
         assert sim_resp.status_code == 200
         repo.save_simulation.assert_not_called()
 
-    @pytest.mark.parametrize("status", [429, 500])
-    def test_auth_backend_failure_is_503_not_unauthenticated(self, repo, status):
-        """GoTrue's own 429/500 also raise AuthApiError but say nothing about the token."""
-        from supabase_auth.errors import AuthApiError
-
-        failing = make_auth_client(error=AuthApiError("backend failure", status, None))
-        app.dependency_overrides[get_auth_client] = lambda: failing
-        resp = client.get("/api/alerts", headers={"Authorization": "Bearer some.jwt"})
-        assert resp.status_code == 503
+    def test_database_failure_is_503_not_unauthenticated(self, repo):
+        repo.list_signing_keys.side_effect = RuntimeError("db down")
+        assert client.get("/api/alerts", headers={"Authorization": BEARER}).status_code == 503
 
 
 class TestApiKeyValidationAndFailClosed:
