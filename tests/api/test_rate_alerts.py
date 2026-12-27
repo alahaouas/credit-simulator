@@ -170,7 +170,7 @@ class TestMailer:
         assert calls.index("starttls") < calls.index("login") < calls.index("send_message")
 
     def test_line_break_in_a_header_is_refused(self, configured, smtp):
-        with pytest.raises(ValueError, match="header"):
+        with pytest.raises(ValueError, match="Header values"):
             mailer.send_email("a@example.com\nBcc: b@example.com", "Subject", "Text")
 
 
