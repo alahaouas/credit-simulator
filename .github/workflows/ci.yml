@@ -63,6 +63,21 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    services:
+      # For tests/db, which create and drop their own databases.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
 
@@ -87,7 +102,7 @@ jobs:
           pipx run --spec pip-audit==2.10.1 pip-audit --progress-spinner off --path "$RUNNER_TEMP/audit-deps"
 
       - name: Lint (ruff)
-        run: ruff check src/ tests/ api/
+        run: ruff check src/ tests/ api/ scripts/
 
       - name: Run tests with coverage gate
         run: pytest
