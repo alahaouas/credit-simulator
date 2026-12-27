@@ -28,6 +28,15 @@ Both services send security headers. See [security-headers.md](security-headers.
 - **Framework Preset**: Services (detected from `vercel.json`).
 - Each service's build settings come from the root `vercel.json` and framework detection. The dashboard has no build-command overrides for Services.
 
+### Which branches deploy
+
+Only `main` (production) and `neon-migration` (preview) deploy, set by `git.deploymentEnabled` in `vercel.json`. The free plan allows 100 deployments a day; on 2026-12-27 pushes to pull request branches used them all, and two merges to `main` did not go live.
+
+- A branch deploys when at least one matching rule is `true`, so `"**": false` turns off every branch that is not named. `**` is needed because `*` does not match the `/` in `claude/...`.
+- Vercel reads the file from the pushed commit: a branch created before this rule keeps deploying until it merges `main`.
+- To get a preview of another branch, add it to the list on that branch, and remove it before merging.
+- Remove `neon-migration` from the list once it is merged into `main`.
+
 ### Python entrypoint and dependencies
 
 - `[tool.vercel] entrypoint = "api.vercel:app"` in `pyproject.toml`, repeated in `vercel.json`. `api/vercel.py` puts `src/` on the import path, then imports `api.main:app`.
