@@ -1,10 +1,9 @@
 import { test, expect } from '@playwright/test'
-import { injectSession, mockSupabaseAuth } from './fixtures'
+import { mockSignedIn } from './fixtures'
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('locale', 'en'))
-  await injectSession(page)
-  await mockSupabaseAuth(page)
+  await mockSignedIn(page)
 })
 
 test('settings page renders the API keys UI for a signed-in user (E3)', async ({ page }) => {

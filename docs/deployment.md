@@ -5,12 +5,13 @@
 One Vercel project with two [Services](https://vercel.com/docs/services) (beta), declared in the root `vercel.json`:
 
 ```
-                       ┌── /api/*  ──▶  api  (FastAPI, Python functions) ──supabase-py──▶  Supabase
+                       ┌── /api/*  ──▶  api  (FastAPI, Python functions) ──▶  Neon (Postgres)
 browser ──▶  Vercel  ──┤
-                       └── /*      ──▶  web  (Next.js)
+                       └── /*      ──▶  web  (Next.js) ── /api/auth/* only ──▶  Neon (Postgres)
 ```
 
-- The browser calls `/api/...` on the site's own origin: no CORS, and the CSP `connect-src` stays `'self'` + Supabase.
+- The browser calls `/api/...` on the site's own origin: no CORS, and the CSP `connect-src` stays `'self'`.
+- `/api/auth/*` is the one part of `/api` that the `web` service answers: Better Auth runs inside Next.js. Its rewrite must stay **before** the one of `/api/*` in `vercel.json`.
 - The API receives the original path (`/api/simulate`), so its routes keep their `/api` prefix.
 - No always-on server: functions start in about a second when idle, instead of Render's free-tier sleep of 50 s or more.
 - Rate-limit counters live in Redis (Upstash), because each function instance has its own memory. See [rate-limiting.md](rate-limiting.md).
@@ -30,28 +31,28 @@ Both services send security headers. See [security-headers.md](security-headers.
 ### Python entrypoint and dependencies
 
 - `[tool.vercel] entrypoint = "api.vercel:app"` in `pyproject.toml`, repeated in `vercel.json`. `api/vercel.py` puts `src/` on the import path, then imports `api.main:app`.
-- The API's runtime packages (`fastapi`, `supabase`, `psycopg`, `slowapi`, `redis`) are in `[project].dependencies`, because Vercel installs those; its docs do not say it installs optional extras. The `web` extra only holds `uvicorn`, for running the API locally.
+- The API's runtime packages (`fastapi`, `pyjwt`, `psycopg`, `slowapi`, `redis`) are in `[project].dependencies`, because Vercel installs those; its docs do not say it installs optional extras. The `web` extra only holds `uvicorn`, for running the API locally.
 
 ### Environment variables
 
 | Variable | Vercel type | Used by | Value |
 |---|---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | **Config** | web | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | **Config** | web | Supabase publishable (or legacy anon) key |
 | `NEXT_PUBLIC_SITE_URL` | **Config** | web | *Optional.* An override for the site’s origin, only needed for a custom domain that is not the project’s primary one. Unset, the origin comes from Vercel’s own `VERCEL_PROJECT_PRODUCTION_URL`. Feeds `metadataBase`, every canonical, `robots.txt` and the sitemap. See [seo.md](seo.md). |
 | `DATABASE_URL` | Secret | api | Neon's **pooled** connection string, with the `credit_api` role. See [neon-setup.md](neon-setup.md). |
-| `SUPABASE_URL` | Secret | api | Supabase project URL. Only verifies sign-in tokens. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Secret | api | Supabase **secret key** (`sb_secret_...`), bypasses RLS. Scope it to the `api` service if the dashboard offers service-level variables. |
+| `DATABASE_URL_WEB` | Secret | web | Neon's **pooled** connection string, with the `credit_web` role. A name of its own, because both services share the project's variables. |
+| `BETTER_AUTH_SECRET` | Secret | web | 32 random bytes (`openssl rand -base64 32`), different for production and previews. Changing it signs everyone out and makes the signing key unreadable: delete the rows of `"jwks"` at the same time. |
+| `BETTER_AUTH_URL` | Config | web | *Optional.* Origin that sign-in links point to. Unset, it is the production domain in production and the branch's address on previews. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Secret | web | Mailbox that sends the sign-in links. Port 465 (the default) or 587; the connection is always encrypted. Use a mailbox made for the site, not a personal one. |
+| `EMAIL_FROM` | Secret | web | Sender, e.g. `Credit Simulator <no-reply@example.com>`. An address that the mailbox may send from. |
 | `RATE_LIMIT_STORAGE_URL` | Secret | api | Upstash Redis URL (`rediss://...`). `REDIS_URL` is read as a fallback, which is the name the Upstash integration creates. |
 | `TRUSTED_CLIENT_IP_HEADER` | Secret | api | `x-real-ip`: Vercel overwrites it with the real client address |
 | `ALLOWED_ORIGINS` | Secret | api | optional, only for browser apps on other origins calling the API |
 
-- Vercel refuses a `NEXT_PUBLIC_` variable of type *Secret* ("Remove the public framework prefix..."). Those names are inlined into the browser bundle, so they must be type **Config**. Both Supabase values above are public by design (RLS protects the data). Never give a `NEXT_PUBLIC_` name to anything secret.
+- Vercel refuses a `NEXT_PUBLIC_` variable of type *Secret* ("Remove the public framework prefix..."). Those names are inlined into the browser bundle, so they must be type **Config**. Never give a `NEXT_PUBLIC_` name to anything secret.
 - Keep **Automatically expose System Environment Variables** on (Settings → Environment Variables): without it `VERCEL_PROJECT_PRODUCTION_URL` is missing and the origin silently falls back to `http://localhost:3000`. Disabling it also disables Skew Protection.
 - Set an Actions **repository variable** `SITE_URL` (Settings → Secrets and variables → Actions → *Variables* → Repository variables) to the production origin: the IndexNow workflow runs outside Vercel, so it has neither variable. See [indexnow.md](indexnow.md).
 - The public site is **https://credit-simulator-xi.vercel.app** (the bare `credit-simulator.vercel.app` is another account’s). Keep **Deployment Protection** on *Standard Protection*: with Vercel Authentication over production, every URL including `/robots.txt` answers `302` to `vercel.com/sso-api` and nothing is crawlable. The long `-alaeddine-haouass-projects` alias does `302`, which is harmless — check the host the site is served on. See [seo.md](seo.md).
 - Leave `BACKEND_URL` unset on Vercel: it only feeds the local-dev `/api` rewrite in `next.config.mjs`.
-- **Supabase's Vercel integration** creates names the app does not read (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`), plus `POSTGRES_*`, `SUPABASE_JWT_SECRET` and `SUPABASE_SECRET_KEY`. Keep only the variables in the table: the database password and the JWT signing secret must not sit in the project. If the integration keeps re-adding them, disconnect it.
 - Environment-variable changes take effect on the next deployment.
 
 ### Rate-limit storage (Upstash Redis)
@@ -62,8 +63,7 @@ Both services send security headers. See [security-headers.md](security-headers.
 
 ### After the first deploy
 
-- Add the deployment URL to Supabase → Authentication → URL Configuration (Site URL and redirect URLs), see [supabase-setup.md](supabase-setup.md).
-- Check `/api/docs` and run a simulation from the site.
+- Check `/api/docs`, run a simulation from the site, and sign in.
 
 ---
 
@@ -76,7 +76,7 @@ pip install -e ".[dev,web]"
 python -m uvicorn api.main:app --reload     # http://localhost:8000
 ```
 
-Requires `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the environment (or `api/.env`). Without `RATE_LIMIT_STORAGE_URL` and `TRUSTED_CLIENT_IP_HEADER`, the limiter keeps counters in memory and keys on the peer address, which is right for one local process.
+Set `DATABASE_URL` in the environment for sign-in, history and share links; simulations work without it. Without `RATE_LIMIT_STORAGE_URL` and `TRUSTED_CLIENT_IP_HEADER`, the limiter keeps counters in memory and keys on the peer address, which is right for one local process.
 
 Web:
 
@@ -86,21 +86,14 @@ npm install
 npm run dev        # http://localhost:3000, /api/* is rewritten to BACKEND_URL (default http://localhost:8000)
 ```
 
-Requires `web/.env.local`:
-```
-NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon_key>
-NEXT_PUBLIC_SITE_URL=http://localhost:3000   # optional; this is the default locally
-```
+For sign-in, `web/.env.local` needs `DATABASE_URL_WEB`, `BETTER_AUTH_SECRET` and the `SMTP_*` and `EMAIL_FROM` variables of the table above. Without them the site works signed out.
 
 ---
 
-## 3. Supabase
+## 3. Database and sign-in
 
-- Single project used for both local dev and production.
-- Auth: magic-link email (no OAuth configured).
-- Schema managed via `supabase/migrations/`. Apply with `supabase db push`.
-- See [supabase-setup.md](supabase-setup.md) for initial setup steps.
+- Database: [neon-setup.md](neon-setup.md).
+- Sign-in: [authentication.md](authentication.md).
 
 ---
 
@@ -114,7 +107,7 @@ The API ran on Render (free plan) until #257. The free instance slept after inac
 
 - [ ] Vercel Root Directory is `.` and both services built.
 - [ ] Upstash Redis connected; `RATE_LIMIT_STORAGE_URL` (or `REDIS_URL`) and `TRUSTED_CLIENT_IP_HEADER=x-real-ip` set.
-- [ ] The Vercel URL is in Supabase Auth → URL Configuration → Redirect URLs.
+- [ ] A sign-in link arrives by email and signs in on the site's own domain.
 - [ ] `/api/docs` loads on the site's own domain.
 - [ ] `curl -sI https://credit-simulator-xi.vercel.app/robots.txt` returns `200`, not a `302` to `vercel.com/sso-api`.
 - [ ] `/robots.txt` and `/sitemap.xml` show the real domain, not `localhost`.

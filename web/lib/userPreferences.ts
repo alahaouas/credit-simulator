@@ -1,4 +1,5 @@
 import { getPreferences, type UserPreferences } from '@/lib/api'
+import { getOptionalAccessToken } from '@/lib/auth'
 
 export const PREFS_STORAGE_KEY = 'credit_simulator_prefs'
 
@@ -40,17 +41,11 @@ export function clearCachedPreferences(): void {
 }
 
 /**
- * Load user preferences for signed-in users without pulling Supabase into the
- * initial bundle of public pages. Returns null when signed out and no cached
- * preferences exist.
+ * Preferences of the signed-in user, else the ones cached in this browser, else null.
  */
 export async function loadOptionalUserPreferences(): Promise<UserPreferences | null> {
   const cached = readCachedPreferences()
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    return cached
-  }
   try {
-    const { getOptionalAccessToken } = await import('@/lib/supabase')
     const token = await getOptionalAccessToken()
     if (!token) return cached
     const remote = await getPreferences(token)

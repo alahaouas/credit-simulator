@@ -16,9 +16,10 @@
     "test:e2e:install": "playwright install --with-deps chromium"
   },
   "dependencies": {
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.121.0",
+    "better-auth": "1.7.32",
     "next": "15.5.31",
+    "nodemailer": "11.4.1",
+    "pg": "8.23.1",
     "react": "^18",
     "react-dom": "^18",
     "recharts": "^3.11.3"
@@ -29,6 +30,8 @@
     "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26",
+    "@types/nodemailer": "8.0.2",
+    "@types/pg": "8.23.1",
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "eslint": "^10.17.0",

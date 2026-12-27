@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { injectSession, mockSupabaseAuth, MOCK_SHARED_RESPONSE } from './fixtures'
+import { mockSignedIn, MOCK_SHARED_RESPONSE } from './fixtures'
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('locale', 'en'))
@@ -11,8 +11,7 @@ test('compare page shows a no-data message when no ids are given (A4)', async ({
 })
 
 test('compare page renders a metric table for the selected simulations', async ({ page }) => {
-  await injectSession(page)
-  await mockSupabaseAuth(page)
+  await mockSignedIn(page)
 
   // GET /api/simulations/{id} — echo the id so each column gets a unique key.
   await page.route('**/api/simulations/*', async (route) => {

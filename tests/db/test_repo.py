@@ -9,10 +9,11 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from api.db import get_auth_client, get_repo
+from api.db import get_repo
 from api.main import app
 from api.repo import Repo, connect
-from tests.api.conftest import BASE, BEARER, make_auth_client
+from api.tokens import clear_keys
+from tests.api.conftest import BASE, SIGNING_KEY_ROW, make_token
 
 UNKNOWN_ID = "99999999-9999-9999-9999-999999999999"
 RESULT = {
@@ -60,6 +61,18 @@ def save(repo, user_id, result=RESULT, **meta) -> str:
     if meta:
         repo.update_simulation_meta(user_id, sim_id, meta)
     return sim_id
+
+
+def test_signing_keys_leave_out_the_long_expired(db, repo):
+    for key_id, expires in (("1", "null"), ("2", "now() - interval '1 hour'"), ("3", "now() - interval '2 days'")):
+        db.execute(
+            'insert into "jwks" ("id", "publicKey", "privateKey", "createdAt", "expiresAt") '
+            f"values (%s, 'public', 'secret', now(), {expires})",
+            (UNKNOWN_ID[:-1] + key_id,),
+        )
+    rows = repo.list_signing_keys()
+    assert {row["id"][-1] for row in rows} == {"1", "2"}
+    assert all(row.keys() == {"id", "publicKey"} for row in rows)
 
 
 class TestSimulations:
@@ -274,12 +287,17 @@ class TestThroughTheApi:
     """The whole path of a signed-in user: route, repo, response model, database."""
 
     @pytest.fixture
-    def client(self, repo, alice):
-        signed_in = make_auth_client(user_id=alice)
-        app.dependency_overrides[get_auth_client] = lambda: signed_in
+    def client(self, db, repo, alice):
+        db.execute(
+            'insert into "jwks" ("id", "publicKey", "privateKey", "createdAt") '
+            "values (%s, %s, 'unused', now())",
+            (SIGNING_KEY_ROW["id"], SIGNING_KEY_ROW["publicKey"]),
+        )
+        clear_keys()
         app.dependency_overrides[get_repo] = lambda: repo
-        yield TestClient(app, headers={"Authorization": BEARER})
+        yield TestClient(app, headers={"Authorization": f"Bearer {make_token(sub=alice)}"})
         app.dependency_overrides.clear()
+        clear_keys()
 
     def test_history(self, client):
         saved = client.post("/api/simulate", json={**BASE, "include_schedule": True}).json()

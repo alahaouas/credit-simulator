@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { signInWithMagicLink } from '@/lib/supabase'
+import { requestMagicLink } from '@/lib/auth'
 import { useI18n } from '@/lib/i18n'
 import { safeRedirectPath } from '@/lib/safeRedirect'
 import { DarkModeToggle } from '@/components/DarkModeToggle'
@@ -12,7 +12,7 @@ import { LocaleToggle } from '@/components/LocaleToggle'
 const RESEND_COOLDOWN_SECONDS = 30
 
 function AuthPageInner() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const searchParams = useSearchParams()
   const [email, setEmail] = useState('')
   const [submitted, setSubmitted] = useState(false)
@@ -21,7 +21,8 @@ function AuthPageInner() {
   const [cooldown, setCooldown] = useState(0)
 
   useEffect(() => {
-    if (searchParams.get('error') === 'callback_failed') {
+    // Set by Better Auth when the emailed link is invalid, used or expired.
+    if (searchParams.has('error')) {
       setError(t('auth.callback_failed'))
     }
   }, [searchParams, t])
@@ -32,21 +33,15 @@ function AuthPageInner() {
     return () => clearTimeout(timer)
   }, [cooldown])
 
-  function buildRedirectUrl(): string {
-    const nextPath = safeRedirectPath(searchParams.get('next'))
-    const base = `${location.origin}/auth/callback`
-    return nextPath ? `${base}?next=${encodeURIComponent(nextPath)}` : base
-  }
-
   async function sendLink() {
     setError(null)
     setLoading(true)
     try {
-      const { error } = await signInWithMagicLink(email, buildRedirectUrl())
-      if (error) {
-        const isRateLimit =
-          error.status === 429 || /rate limit|too many/i.test(error.message ?? '')
-        setError(isRateLimit ? t('auth.rate_limited') : t('auth.send_error'))
+      const result = await requestMagicLink(
+        email, safeRedirectPath(searchParams.get('next')), locale,
+      )
+      if (result !== 'sent') {
+        setError(t(result === 'rate_limited' ? 'auth.rate_limited' : 'auth.send_error'))
       } else {
         setSubmitted(true)
         setCooldown(RESEND_COOLDOWN_SECONDS)

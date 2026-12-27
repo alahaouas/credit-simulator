@@ -1,5 +1,3 @@
-import * as fs from 'fs'
-import * as path from 'path'
 import { type Page } from '@playwright/test'
 
 // Canonical OptimizedResult used across results-page specs. Shape mirrors
@@ -133,67 +131,16 @@ export async function goToResults(
   await page.waitForURL(/\/results$/)
 }
 
-// ---------------------------------------------------------------------------
-// Supabase auth — fake session injection for auth-gated page specs.
-//
-// @supabase/ssr derives the cookie name as `sb-{hostname-first-segment}-auth-token`
-// from NEXT_PUBLIC_SUPABASE_URL. We resolve the URL from the test process env
-// first, then parse web/.env.local, then fall back to the local Supabase default
-// so CI and worktrees without .env.local still work.
-// ---------------------------------------------------------------------------
+// Sign-in. The session is an HttpOnly cookie that the pages cannot read: all they know
+// is whether /api/auth/token gives them a token. The server side of sign-in is tested in
+// lib/auth-server.test.ts.
 
-function resolveSupabaseUrl(): string {
-  if (process.env.NEXT_PUBLIC_SUPABASE_URL) return process.env.NEXT_PUBLIC_SUPABASE_URL
-  try {
-    const envPath = path.join(__dirname, '..', '.env.local')
-    const content = fs.readFileSync(envPath, 'utf8')
-    const match = content.match(/^NEXT_PUBLIC_SUPABASE_URL=(.+)$/m)
-    if (match) return match[1].trim()
-  } catch { /* no .env.local */ }
-  return 'http://localhost:54321'
+export const FAKE_TOKEN = 'fake-access-token'
+
+export async function mockSignedIn(page: Page) {
+  await page.route('**/api/auth/token', (route) => route.fulfill({ json: { token: FAKE_TOKEN } }))
 }
 
-const SUPABASE_REF = new URL(resolveSupabaseUrl()).hostname.split('.')[0]
-export const SESSION_COOKIE_NAME = `sb-${SUPABASE_REF}-auth-token`
-
-const FAKE_SESSION = {
-  access_token: 'fake-access-token',
-  token_type: 'bearer',
-  expires_in: 3600,
-  // Far-future expiry so auth-js never tries to refresh.
-  expires_at: Math.floor(Date.now() / 1000) + 86400,
-  refresh_token: 'fake-refresh-token',
-  user: { id: 'test-user-id', email: 'test@example.com', role: 'authenticated' },
-}
-
-// @supabase/ssr v0.10 stores sessions as `base64-{base64url(JSON.stringify(session))}`.
-export const SESSION_COOKIE_VALUE =
-  'base64-' +
-  Buffer.from(JSON.stringify(FAKE_SESSION))
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '')
-
-// Inject a fake Supabase session cookie so auth-gated pages render as signed-in.
-export async function injectSession(page: Page) {
-  await page.context().addCookies([
-    { name: SESSION_COOKIE_NAME, value: SESSION_COOKIE_VALUE, domain: 'localhost', path: '/' },
-  ])
-}
-
-// Stub Supabase token-refresh calls the middleware / auth-js may make.
-export async function mockSupabaseAuth(page: Page) {
-  await page.route('**/auth/v1/**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        access_token: 'fake-access-token',
-        token_type: 'bearer',
-        expires_in: 3600,
-        user: { id: 'test-user-id', email: 'test@example.com' },
-      }),
-    })
-  })
+export async function mockSignedOut(page: Page) {
+  await page.route('**/api/auth/token', (route) => route.fulfill({ status: 401, json: {} }))
 }

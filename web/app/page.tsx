@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { createClient } from '@/lib/supabase'
+import { getOptionalAccessToken } from '@/lib/auth'
 import { useI18n } from '@/lib/i18n'
 import { LocaleToggle } from '@/components/LocaleToggle'
 import { DarkModeToggle } from '@/components/DarkModeToggle'
@@ -10,15 +10,10 @@ import { SignOutButton } from '@/components/SignOutButton'
 
 export default function Home() {
   const { t } = useI18n()
-  const [user, setUser] = useState<{ email?: string } | null>(null)
+  const [signedIn, setSignedIn] = useState(false)
 
   useEffect(() => {
-    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return
-    const supabase = createClient()
-    supabase.auth
-      .getUser()
-      .then(({ data }) => setUser(data.user ?? null))
-      .catch(() => setUser(null))
+    getOptionalAccessToken().then(token => setSignedIn(token !== undefined))
   }, [])
 
   return (
@@ -38,7 +33,7 @@ export default function Home() {
         >
           {t('nav.run')}
         </Link>
-        {user ? (
+        {signedIn ? (
           <Link
             href="/history"
             className="rounded-lg border dark:border-gray-700 px-6 py-3 font-medium hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-gray-400 dark:focus-visible:ring-offset-gray-900"
@@ -55,7 +50,7 @@ export default function Home() {
         )}
       </div>
 
-      {user && (
+      {signedIn && (
         <div className="flex gap-4 text-sm text-gray-500 dark:text-gray-400">
           <Link href="/preferences" className="hover:text-gray-800 dark:hover:text-gray-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 rounded">
             {t('nav.preferences')}
@@ -65,7 +60,7 @@ export default function Home() {
             {t('nav.settings')}
           </Link>
           <span>·</span>
-          <SignOutButton onSignedOut={() => setUser(null)} />
+          <SignOutButton onSignedOut={() => setSignedIn(false)} />
         </div>
       )}
 
@@ -73,7 +68,7 @@ export default function Home() {
         <Link href="/rates" className="hover:text-gray-700 dark:hover:text-gray-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 rounded">
           {t('nav.rates')}
         </Link>
-        {user && (
+        {signedIn && (
           <>
             <span>·</span>
             <Link href="/alerts" className="hover:text-gray-700 dark:hover:text-gray-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 rounded">
