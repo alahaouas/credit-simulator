@@ -42,8 +42,10 @@ Both services send security headers. See [security-headers.md](security-headers.
 | `DATABASE_URL_WEB` | Secret | web | Neon's **pooled** connection string, with the `credit_web` role. A name of its own, because both services share the project's variables. |
 | `BETTER_AUTH_SECRET` | Secret | web | 32 random bytes (`openssl rand -base64 32`), different for production and previews. Changing it signs everyone out and makes the signing key unreadable: delete the rows of `"jwks"` at the same time. |
 | `BETTER_AUTH_URL` | Config | web | *Optional.* Origin that sign-in links point to. Unset, it is the production domain in production and the branch's address on previews. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Secret | web | Mailbox that sends the sign-in links. Port 465 (the default) or 587; the connection is always encrypted. Use a mailbox made for the site, not a personal one. |
-| `EMAIL_FROM` | Secret | web | Sender, e.g. `Credit Simulator <no-reply@example.com>`. An address that the mailbox may send from. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Secret | web, api | Mailbox that sends the sign-in links and the rate alerts. Port 465 (the default) or 587; the connection is always encrypted. Use a mailbox made for the site, not a personal one. |
+| `EMAIL_FROM` | Secret | web, api | Sender, e.g. `Credit Simulator <no-reply@example.com>`. An address that the mailbox may send from. |
+| `CRON_SECRET` | Secret | api | 32 random bytes. The same value goes in the GitHub secret `CRON_SECRET`. See [rate-alerts.md](rate-alerts.md). |
+| `FRED_API_KEY` | Secret | api | *Optional.* For the live rate of the United States. |
 | `RATE_LIMIT_STORAGE_URL` | Secret | api | Upstash Redis URL (`rediss://...`). `REDIS_URL` is read as a fallback, which is the name the Upstash integration creates. |
 | `TRUSTED_CLIENT_IP_HEADER` | Secret | api | `x-real-ip`: Vercel overwrites it with the real client address |
 | `ALLOWED_ORIGINS` | Secret | api | optional, only for browser apps on other origins calling the API |
@@ -94,6 +96,7 @@ For sign-in, `web/.env.local` needs `DATABASE_URL_WEB`, `BETTER_AUTH_SECRET` and
 
 - Database: [neon-setup.md](neon-setup.md).
 - Sign-in: [authentication.md](authentication.md).
+- Daily rate alerts: [rate-alerts.md](rate-alerts.md).
 
 ---
 

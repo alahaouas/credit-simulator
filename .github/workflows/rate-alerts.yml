@@ -1,0 +1,43 @@
+name: Rate alerts
+
+# Starts the daily alert job of the API. See docs/rate-alerts.md.
+# GitHub disables scheduled workflows after 60 days without repository activity:
+# re-enable it from the Actions tab.
+
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: rate-alerts
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Run the job
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ] || [ -z "$SITE_URL" ]; then
+            echo "::error::The CRON_SECRET secret and the SITE_URL variable are required"
+            exit 1
+          fi
+          # No --retry: curl would also retry a timeout, with the first run still going.
+          body=$(curl -sS --fail-with-body --max-time 290 -X POST \
+            -H "x-cron-secret: $CRON_SECRET" \
+            "${SITE_URL%/}/api/internal/rate-alerts/run") || { echo "$body"; exit 1; }
+          echo "$body"
+          if ! echo "$body" | grep -q '"failed":0[,}]'; then
+            echo "::error::Some emails could not be sent"
+            exit 1
+          fi
+          if ! echo "$body" | grep -q '"countries_without_rate":\[\]'; then
+            echo "::warning::No rate for some countries, their alerts wait for the next run"
+          fi

@@ -17,7 +17,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 API_TS_PATH = REPO_ROOT / "web" / "lib" / "api.ts"
 FIXTURES_TS_PATH = REPO_ROOT / "web" / "e2e" / "fixtures.ts"
 CONSTANTS_TS_PATH = REPO_ROOT / "web" / "lib" / "constants.ts"
-RATE_ALERTS_TS_PATH = REPO_ROOT / "supabase" / "functions" / "rate-alerts" / "index.ts"
 
 client = TestClient(app)
 
@@ -156,13 +155,8 @@ class TestTypeScriptOpenApiContract:
         )
 
     def test_live_rate_sources_match_python(self):
-        """The web app and the alerts function keep their own copy of the live sources."""
+        """The web app keeps its own copy of the live sources."""
         web = re.search(
             r"LIVE_RATE_COUNTRIES[^=]*= \[(.*?)\]", CONSTANTS_TS_PATH.read_text(encoding="utf-8")
         )
         assert set(re.findall(r"'([A-Z]{2})'", web.group(1))) == fetcher.LIVE_RATE_COUNTRIES
-
-        edge = RATE_ALERTS_TS_PATH.read_text(encoding="utf-8")
-        ecb = re.search(r"ECB_COUNTRIES = new Set\(\[(.*?)\]\)", edge)
-        assert set(re.findall(r"'([A-Z]{2})'", ecb.group(1))) == fetcher._ECB_COUNTRIES
-        assert fetcher._ECB_URL.split("M.{cc}")[0] in edge

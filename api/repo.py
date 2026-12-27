@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import psycopg
@@ -314,4 +314,33 @@ class Repo:
                 "delete from rate_alerts where id = %s and user_id = %s returning id",
                 (alert_id, user_id),
             )
+        )
+
+    # ── Daily alert job (api/jobs/rate_alerts.py), for all users ─────────────
+
+    def list_due_alerts(self, cooldown: timedelta) -> list[dict]:
+        """Active alerts not notified during the *cooldown*, with their owner's address."""
+        return self._all(
+            "select a.id, a.country, a.target_rate, a.last_notified_at, u.email "
+            'from rate_alerts a join "user" u on u.id = a.user_id '
+            "where a.active and (a.last_notified_at is null or a.last_notified_at < now() - %s) "
+            "order by a.created_at",
+            (cooldown,),
+        )
+
+    def claim_alert(self, alert_id: str, cooldown: timedelta) -> bool:
+        """Mark the alert as notified. False when another run did it first."""
+        return bool(
+            self._one(
+                "update rate_alerts set last_notified_at = now() where id = %s and active "
+                "and (last_notified_at is null or last_notified_at < now() - %s) returning id",
+                (alert_id, cooldown),
+            )
+        )
+
+    def release_alert(self, alert_id: str, last_notified_at: str | None) -> None:
+        """Undo claim_alert after a failed email, so that the next run tries again."""
+        self._all(
+            "update rate_alerts set last_notified_at = %s where id = %s",
+            (last_notified_at, alert_id),
         )

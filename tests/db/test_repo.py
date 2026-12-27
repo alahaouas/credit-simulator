@@ -211,6 +211,57 @@ class TestAlerts:
         assert repo.list_alerts(alice) == []
 
 
+class TestDueAlerts:
+    COOLDOWN = timedelta(days=7)
+
+    @pytest.fixture
+    def due(self, db, repo, alice):
+        """An alert of Alice's, and a function that sets how long ago it was notified."""
+        alert_id = repo.create_alert(alice, country="FR", target_rate="0.03")["id"]
+
+        def notified(interval):
+            db.execute(
+                "update rate_alerts set last_notified_at = now() - %s::interval where id = %s",
+                (interval, alert_id),
+            )
+
+        return alert_id, notified
+
+    def test_lists_never_notified_and_past_the_cooldown(self, repo, due):
+        alert_id, notified = due
+        (row,) = repo.list_due_alerts(self.COOLDOWN)
+        assert row == {
+            "id": alert_id,
+            "country": "FR",
+            "target_rate": "0.03",
+            "last_notified_at": None,
+            "email": "alice@example.com",
+        }
+        notified("6 days")
+        assert repo.list_due_alerts(self.COOLDOWN) == []
+        notified("8 days")
+        assert len(repo.list_due_alerts(self.COOLDOWN)) == 1
+
+    def test_inactive_alerts_are_left_alone(self, db, repo, due):
+        db.execute("update rate_alerts set active = false")
+        assert repo.list_due_alerts(self.COOLDOWN) == []
+        assert repo.claim_alert(due[0], self.COOLDOWN) is False
+
+    def test_only_one_run_can_claim(self, repo, due):
+        assert repo.claim_alert(due[0], self.COOLDOWN) is True
+        assert repo.claim_alert(due[0], self.COOLDOWN) is False
+
+    @pytest.mark.parametrize("interval", [None, "8 days"])
+    def test_released_alert_is_due_again_as_before(self, repo, due, interval):
+        alert_id, notified = due
+        if interval:
+            notified(interval)
+        before = repo.list_due_alerts(self.COOLDOWN)
+        repo.claim_alert(alert_id, self.COOLDOWN)
+        repo.release_alert(alert_id, before[0]["last_notified_at"])
+        assert repo.list_due_alerts(self.COOLDOWN) == before
+
+
 class TestOwnership:
     """Bob must not see, change or delete anything of Alice's."""
 

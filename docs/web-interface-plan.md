@@ -1,5 +1,7 @@
 # Web Interface — Technical Plan & To-Do
 
+> **History.** This is how the web interface was planned and built, on Supabase. The database is now Neon ([neon-setup.md](neon-setup.md)), sign-in is Better Auth ([authentication.md](authentication.md)) and the alert job is part of the API ([rate-alerts.md](rate-alerts.md)). Everything below about Supabase is out of date.
+
 ## Current Status (2026-05-18)
 
 **Layers 1–5 complete. Layer 6 Theme A (A1–A8), Theme B (B1–B3, B5, B6), Theme C (C1–C5), Theme D (D1), and Theme E (E1–E5) complete.**
