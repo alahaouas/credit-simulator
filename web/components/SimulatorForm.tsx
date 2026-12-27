@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { simulate, getProfile, refreshRate, SimulateRequest, ApiError } from '@/lib/api'
+import { simulate, getProfile, refreshRate, SimulateRequest, ApiError, type CountryProfile } from '@/lib/api'
 import {
   COUNTRIES,
   OPTIMIZATION_PREFERENCES,
@@ -49,8 +49,21 @@ function pctToFraction(pct: string): string | undefined {
   return String(n / 100)
 }
 
-function overridesKey(country: string) {
-  return `profile_overrides_${country}`
+function overridesKey(country: string, profileQuality: string) {
+  return `profile_overrides_${country}_${profileQuality || 'average'}`
+}
+
+function buildProfileOverrides(p: CountryProfile, profileQuality: string): ProfileOverrides {
+  const isBest = profileQuality === 'best'
+  const annualRate = isBest ? p.annual_rate_best : p.annual_rate_average
+  const insuranceRate = isBest ? p.insurance_rate_best : p.insurance_rate_average
+  return {
+    annual_interest_rate_pct: (parseFloat(annualRate) * 100).toFixed(4),
+    insurance_rate_pct: (parseFloat(insuranceRate) * 100).toFixed(4),
+    min_down_pct: (parseFloat(p.min_down_payment_ratio) * 100).toFixed(2),
+    max_debt_pct: (parseFloat(p.max_debt_ratio) * 100).toFixed(2),
+    max_duration_months: String(p.max_loan_duration_months),
+  }
 }
 
 export default function SimulatorForm() {
@@ -76,6 +89,9 @@ export default function SimulatorForm() {
 
   // C3 — live rate
   const [liveRatePct, setLiveRatePct] = useState<string | null>(null)
+  // Which country and quality the overrides belong to: a response that arrives after
+  // the user switched must not be applied to the new selection.
+  const activeKey = useRef<string | null>(null)
   const [refreshingRate, setRefreshingRate] = useState(false)
   const [refreshRateError, setRefreshRateError] = useState(false)
 
@@ -101,36 +117,34 @@ export default function SimulatorForm() {
     }
   }, [])
 
-  // C4 — load profile when country changes
+  // C4 — load profile when country or profile quality changes
   useEffect(() => {
     setLiveRatePct(null)
     setRefreshRateError(false)
     if (!form.country) {
+      activeKey.current = null
       setOverrides(EMPTY_OVERRIDES)
       return
     }
+    const key = overridesKey(form.country, form.profile_quality)
+    activeKey.current = key
     // Try sessionStorage first
-    const stored = sessionStorage.getItem(overridesKey(form.country))
+    const stored = sessionStorage.getItem(key)
     if (stored) {
-      try { setOverrides(JSON.parse(stored)); return } catch { /* ignore malformed */ }
+      try { setOverrides(JSON.parse(stored)); setLoadingProfile(false); return } catch { /* ignore malformed */ }
     }
     // Fetch profile defaults
     setLoadingProfile(true)
     getProfile(form.country)
       .then(p => {
-        const next: ProfileOverrides = {
-          annual_interest_rate_pct: (parseFloat(p.annual_rate_average) * 100).toFixed(4),
-          insurance_rate_pct: (parseFloat(p.insurance_rate_average) * 100).toFixed(4),
-          min_down_pct: (parseFloat(p.min_down_payment_ratio) * 100).toFixed(2),
-          max_debt_pct: (parseFloat(p.max_debt_ratio) * 100).toFixed(2),
-          max_duration_months: String(p.max_loan_duration_months),
-        }
+        if (activeKey.current !== key) return
+        const next = buildProfileOverrides(p, form.profile_quality)
         setOverrides(next)
-        sessionStorage.setItem(overridesKey(form.country), JSON.stringify(next))
+        sessionStorage.setItem(key, JSON.stringify(next))
       })
       .catch(() => { /* ignore fetch errors */ })
-      .finally(() => setLoadingProfile(false))
-  }, [form.country])
+      .finally(() => { if (activeKey.current === key) setLoadingProfile(false) })
+  }, [form.country, form.profile_quality])
 
   function set(field: string, value: string | boolean) {
     setForm(f => ({ ...f, [field]: value }))
@@ -139,46 +153,46 @@ export default function SimulatorForm() {
   function setOverride(field: keyof ProfileOverrides, value: string) {
     setOverrides(prev => {
       const next = { ...prev, [field]: value }
-      if (form.country) sessionStorage.setItem(overridesKey(form.country), JSON.stringify(next))
+      if (form.country) {
+        sessionStorage.setItem(overridesKey(form.country, form.profile_quality), JSON.stringify(next))
+      }
       return next
     })
   }
 
   function resetOverrides() {
     if (!form.country) return
-    sessionStorage.removeItem(overridesKey(form.country))
+    const key = overridesKey(form.country, form.profile_quality)
+    sessionStorage.removeItem(key)
     setOverrides(EMPTY_OVERRIDES)
     // Re-trigger profile load
     setLoadingProfile(true)
     getProfile(form.country)
       .then(p => {
-        const next: ProfileOverrides = {
-          annual_interest_rate_pct: (parseFloat(p.annual_rate_average) * 100).toFixed(4),
-          insurance_rate_pct: (parseFloat(p.insurance_rate_average) * 100).toFixed(4),
-          min_down_pct: (parseFloat(p.min_down_payment_ratio) * 100).toFixed(2),
-          max_debt_pct: (parseFloat(p.max_debt_ratio) * 100).toFixed(2),
-          max_duration_months: String(p.max_loan_duration_months),
-        }
+        if (activeKey.current !== key) return
+        const next = buildProfileOverrides(p, form.profile_quality)
         setOverrides(next)
-        sessionStorage.setItem(overridesKey(form.country), JSON.stringify(next))
+        sessionStorage.setItem(key, JSON.stringify(next))
       })
       .catch(() => { /* ignore fetch errors */ })
-      .finally(() => setLoadingProfile(false))
+      .finally(() => { if (activeKey.current === key) setLoadingProfile(false) })
   }
 
   // C3 — refresh live rate
   async function handleRefreshRate() {
     if (!form.country) return
+    const key = overridesKey(form.country, form.profile_quality)
     setRefreshingRate(true)
     setRefreshRateError(false)
     setLiveRatePct(null)
     try {
       const res = await refreshRate(form.country)
+      if (activeKey.current !== key) return
       const pct = (parseFloat(res.annual_rate_average) * 100).toFixed(4)
       setLiveRatePct(pct)
       setOverride('annual_interest_rate_pct', pct)
     } catch {
-      setRefreshRateError(true)
+      if (activeKey.current === key) setRefreshRateError(true)
     } finally {
       setRefreshingRate(false)
     }
@@ -199,7 +213,7 @@ export default function SimulatorForm() {
         ...(form.country && { country: form.country }),
         ...(form.profile_quality && { profile_quality: form.profile_quality as ProfileQuality }),
       }
-      // C4 — apply non-default overrides only when a country is selected
+      // C4 — apply overrides when custom profile is expanded; always honor a refreshed live rate
       if (form.country && showCustomProfile) {
         const frac = pctToFraction(overrides.annual_interest_rate_pct)
         if (frac) req.annual_interest_rate = frac
@@ -211,6 +225,9 @@ export default function SimulatorForm() {
         if (maxDebt) req.max_debt_ratio = maxDebt
         const dur = parseInt(overrides.max_duration_months)
         if (!isNaN(dur) && dur > 0) req.max_loan_duration_months = dur
+      } else if (form.country && liveRatePct) {
+        const frac = pctToFraction(liveRatePct)
+        if (frac) req.annual_interest_rate = frac
       }
       // The API saves the simulation to the user's history when it gets a token.
       // Loaded on submit to keep the Supabase client out of this public page's bundle.
@@ -310,8 +327,9 @@ export default function SimulatorForm() {
             </div>
           </div>
 
-          {/* C3 — Live rate refresh */}
-          {form.country && (
+          {/* C3 — Live rate refresh. The sources only publish a market average, which would
+              replace the lower rate of the 'best' profile. */}
+          {form.country && form.profile_quality !== 'best' && (
             <div className="flex items-center gap-2">
               <button
                 type="button"

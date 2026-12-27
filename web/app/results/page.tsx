@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { SimulateRequest, SimulateResponse, SimulateAllResponse, simulateAll, ApiError, OptimizedResult } from '@/lib/api'
+import { fmtCurrency } from '@/lib/calculators'
 import { DEFAULT_CURRENCY_SYMBOL, SESSION_INPUTS_KEY, SESSION_RESULT_KEY, SESSION_ALL_PREFS_KEY } from '@/lib/constants'
 import { OPTIMIZATION_PREFERENCES } from '@/lib/constants'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
@@ -28,7 +29,7 @@ const PREFERENCE_LABEL_KEY: Record<string, TranslationKey> = {
 }
 
 function fmt(val: string, currency = '') {
-  return `${currency}${parseFloat(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  return fmtCurrency(val, currency)
 }
 
 function csvField(value: string | number): string {
@@ -259,17 +260,31 @@ export default function ResultsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-                {sweet_spot.milestones.map((m, i) => (
-                  <tr key={i} className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                    <td className="px-3 py-2 font-medium">{fmt(m.down_payment, c)}</td>
-                    <td className="px-3 py-2 text-gray-500 dark:text-gray-400">{m.label}</td>
-                    <td className="px-3 py-2">{fmt(m.monthly_installment, c)}</td>
-                    <td className="px-3 py-2">{fmt(m.total_cost_of_credit, c)}</td>
-                    <td className="px-3 py-2 text-green-600 dark:text-green-400">{fmt(m.net_saving_vs_previous, c)}</td>
-                    <td className="px-3 py-2">{(parseFloat(m.ltv_ratio) * 100).toFixed(1)}%</td>
-                    <td className="px-3 py-2">{(parseFloat(m.rate) * 100).toFixed(2)}%</td>
-                  </tr>
-                ))}
+                {sweet_spot.milestones.map((m, i) => {
+                  const prevCost = i > 0 ? parseFloat(sweet_spot.milestones[i - 1].plan.total_cost_of_credit) : null
+                  const curCost = parseFloat(m.plan.total_cost_of_credit)
+                  const savingVsPrev = prevCost !== null ? prevCost - curCost : null
+                  return (
+                    <tr
+                      key={i}
+                      className={
+                        m.is_sweet_spot
+                          ? 'bg-green-50/70 dark:bg-green-950/30 font-medium'
+                          : 'hover:bg-gray-50 dark:hover:bg-gray-800'
+                      }
+                    >
+                      <td className="px-3 py-2 font-medium">{fmt(m.down_payment, c)}</td>
+                      <td className="px-3 py-2 text-gray-500 dark:text-gray-400">{m.label}</td>
+                      <td className="px-3 py-2">{fmt(m.plan.monthly_installment, c)}</td>
+                      <td className="px-3 py-2">{fmt(m.plan.total_cost_of_credit, c)}</td>
+                      <td className="px-3 py-2 text-green-600 dark:text-green-400">
+                        {savingVsPrev === null ? '—' : fmtCurrency(savingVsPrev, c)}
+                      </td>
+                      <td className="px-3 py-2">{(parseFloat(m.ltv_ratio) * 100).toFixed(1)}%</td>
+                      <td className="px-3 py-2">{(parseFloat(m.effective_rate) * 100).toFixed(2)}%</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
