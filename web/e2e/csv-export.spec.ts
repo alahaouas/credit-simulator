@@ -27,8 +27,6 @@ test('csv export: amortization table toggle shows the schedule table', async ({ 
   await goToResults(page, MOCK_SIMULATE_RESPONSE_WITH_SCHEDULE)
 
   const toggleBtn = page.getByRole('button', { name: /Show amortization schedule/i })
-  await toggleBtn.scrollIntoViewIfNeeded()
-  // On mobile the recharts SVG overlaps the button; force bypasses interception
-  await toggleBtn.click({ force: true })
+  await toggleBtn.click()
   await expect(page.locator('table')).toBeVisible()
 })

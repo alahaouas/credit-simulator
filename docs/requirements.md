@@ -386,11 +386,11 @@ The system can retrieve the current average market interest rate from a public c
 
 | Country | Code | Source | Series / endpoint |
 |---|---|---|---|
-| Eurozone (BE, FR, DE, ES, IT, PT) | — | ECB Data Portal API | `GET https://data-api.ecb.europa.eu/service/data/MIR/M.{CC}.B.A2C.F.R.A.2250.EUR.N?lastNObservations=1&format=jsondata` — no authentication required |
-| United Kingdom | `GB` | Bank of England Statistics API | Effective mortgage rate series (exact key TBD at implementation) |
+| Eurozone (FR, DE, ES, IT, PT) | — | ECB Data Portal API | `GET https://data-api.ecb.europa.eu/service/data/MIR/M.{CC}.B.A2C.P.R.A.2250.EUR.N?lastNObservations=1&format=jsondata` — no authentication required (BE excluded; maintained manually) |
+| United Kingdom | `GB` | Bank of England Statistics API | Series `IUMBV42` (monthly quoted 5-year fixed mortgage, 75% LTV) |
 | United States | `US` | FRED API (Federal Reserve Bank of St. Louis) | Series `MORTGAGE30US` (30-year fixed, weekly) — free API key required |
 
-The ECB series key `MIR.M.{CC}.B.A2C.F.R.A.2250.EUR.N` encodes: monthly frequency · country code · new business · housing loans (A2C) · annualised agreed rate · households · EUR. Data is published on the 23rd working day after each reference month.
+The ECB series key `MIR.M.{CC}.B.A2C.P.R.A.2250.EUR.N` encodes: monthly frequency · country code · new business · housing loans (A2C) · initial rate fixation over 10 years (`P`) · annualised agreed rate · households · EUR. Data is published on the 23rd working day after each reference month.
 
 ---
 

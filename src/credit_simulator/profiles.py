@@ -325,6 +325,19 @@ class SessionProfileStore:
         if manual:
             self._manual_rate_set.add((code, quality))
 
+    def apply_live_average(self, country: str, value: Decimal) -> None:
+        """Set the average rate fetched online.
+
+        When it is below the built-in best rate, that one is out of date: lower it to the
+        average. A best rate set by the user is kept, and the live rate refused.
+        """
+        if (
+            value < self.get_annual_rate(country, "best")
+            and not self.is_annual_rate_manually_set(country, "best")
+        ):
+            self.set_annual_rate(country, "best", value, manual=False)
+        self.set_annual_rate(country, "average", value, manual=False)
+
     def set_insurance_rate(
         self, country: str, quality: ProfileQuality, value: Decimal
     ) -> None:

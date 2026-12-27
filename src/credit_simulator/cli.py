@@ -580,7 +580,7 @@ def _update_profile_online(store: SessionProfileStore, inputs: UserInputs) -> No
             return
 
     try:
-        store.set_annual_rate(country, quality, fetched, manual=False)
+        store.apply_live_average(country, fetched)
         console.print(_("profile.fetched_applied", rate=_fmt_pct(fetched), country=country, quality=quality))
     except ValueError as exc:
         err_console.print(str(exc))

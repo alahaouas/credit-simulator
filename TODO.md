@@ -14,25 +14,69 @@ These need access to a dashboard, or a check on the live site. No pull request c
 
 ### Move to Neon
 
-The plan is in [`docs/neon-migration-plan.md`](docs/neon-migration-plan.md) (phase 5), the settings in [`docs/deployment.md`](docs/deployment.md).
+The site leaves Supabase for Neon. All the code is on the branch `neon-migration`; what is left is configuration. **Never write any of these values in the repository, an issue or a chat:** the repository is public.
 
-- [ ] **Create the mailbox** that sends the sign-in links and the rate alerts.
-- [ ] **Set the passwords** of `credit_api` and `credit_web` in Neon ([`docs/neon-setup.md`](docs/neon-setup.md)).
-- [ ] **Add the variables in Vercel**, and the `CRON_SECRET` secret in GitHub.
-- [ ] **Once production has run on Neon for two weeks:** delete the `SUPABASE_*` variables in Vercel, the `SUPABASE_*` secrets in GitHub, and the Supabase project. The last one cannot be undone.
+**A. Prepare**
+
+- [x] Neon project created (Frankfurt, Postgres 18), GitHub secret `DATABASE_URL_DIRECT` set, tables created.
+- [ ] **Create a mailbox for the site**, not a personal one, for example `no-reply@` your domain. Note its outgoing server (SMTP) and its password.
+
+**B. Test on a preview**
+
+- [ ] **Neon:** create a branch named `dev` from the main one. Do it before production has users: a branch copies the data.
+- [ ] **Create two passwords.** Run this once for each, in PowerShell. They have no special character, so they can go in a connection string as they are.
+
+  ```powershell
+  [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+  ```
+
+- [ ] **Neon → SQL Editor, branch `dev`:** set them.
+
+  ```sql
+  alter role credit_api with login password 'FIRST_PASSWORD';
+  alter role credit_web with login password 'SECOND_PASSWORD';
+  ```
+
+- [ ] **Vercel → Settings → Environment Variables:** add these for **Preview** only, limited to the branch `neon-migration`. Details in [`docs/deployment.md`](docs/deployment.md).
+
+  | Name | Value |
+  |---|---|
+  | `DATABASE_URL` | Neon → Connect, branch `dev`, connection pooling **on**. Replace the user with `credit_api` and the password with the first one. |
+  | `DATABASE_URL_WEB` | The same string, with `credit_web` and the second password. |
+  | `BETTER_AUTH_SECRET` | A third value from the PowerShell command. |
+  | `SMTP_HOST` | Outgoing server of the mailbox. |
+  | `SMTP_PORT` | Only if it is not 465. |
+  | `SMTP_USER` | Usually the full address of the mailbox. |
+  | `SMTP_PASSWORD` | Password of the mailbox. |
+  | `EMAIL_FROM` | `Credit Simulator <no-reply@example.com>`, with the address of the mailbox. |
+  | `CRON_SECRET` | A fourth value from the PowerShell command. |
+
+- [ ] **Deploy `neon-migration` again**, because Vercel applies variables to new deployments only. Then test on the preview: sign in from the email, run a simulation, find it in the history, share it, sign out.
+
+**C. Switch production** (the order and the details are in phase 5 of [`docs/neon-migration-plan.md`](docs/neon-migration-plan.md))
+
+- [ ] **Neon → SQL Editor, main branch:** set two **new** passwords for `credit_api` and `credit_web`, as in B.
+- [ ] **Vercel:** add the same variables for **Production**, with the strings of the main branch, a new `BETTER_AUTH_SECRET` and a new `CRON_SECRET`. Keep the `SUPABASE_*` ones: going back needs them.
+- [ ] **GitHub → Settings → Secrets and variables → Actions:** add the secret `CRON_SECRET`, with the value given to production.
+- [ ] **Move the data**, then merge `neon-migration` into `main`. Everyone has to sign in again.
+- [ ] **GitHub → Actions → Rate alerts:** run it by hand and check that it succeeds. See [`docs/rate-alerts.md`](docs/rate-alerts.md).
+
+**D. After two weeks without a problem**
+
+- [ ] Delete the `SUPABASE_*` and `NEXT_PUBLIC_SUPABASE_*` variables in Vercel, and the `SUPABASE_*` secrets in GitHub.
+- [ ] Delete the Supabase project. **This cannot be undone.**
 
 ### Checks on the live site
 
 - [ ] **History:** sign in, run a simulation from the form, and check that it appears in `/history`.
 - [ ] **Share links:** share that simulation, reload `/history`, and check that the link and its Revoke button are still there.
-- [ ] **Rate alerts:** run the "Rate alerts" workflow by hand (GitHub → Actions) and read its result. See [`docs/rate-alerts.md`](docs/rate-alerts.md).
 - [ ] **Dependabot:** on the next patch or minor pull request, check that the auto-merge workflow runs and that GitHub accepts the merge.
 
 ### Decisions
 
-- [ ] **Euro rate series.** The live rates for FR, DE, ES, IT and PT use the ECB series for loans fixed for one year or less (code `F`). For long fixed-rate mortgages, the series over 10 years (`P`) fits better: for France in October 2026, 3.24% instead of 3.90%. This also decides when rate alerts are sent.
-- [ ] **UK rate series.** `IUMTLMV` is a revert-to-rate, the variable rate borrowers move to after their initial deal (6.73% in November 2026), not the rate on new mortgages. Keep it, or choose a series for new fixed-rate loans.
-- [ ] **What the API should do when Redis is unreachable.** Today it fails with a 500. Options: answer 503 with a clear message, or fall back to a per-instance limit so that simulations keep working with weaker protection.
+- [x] **Euro rate series.** Now the ECB series for loans fixed for more than 10 years (code `P`), instead of one year or less (`F`).
+- [x] **UK rate series.** Now `IUMBV42`, new 5-year fixed-rate loans at 75% loan-to-value, instead of the revert-to-rate `IUMTLMV`.
+- [x] **What the API should do when Redis is unreachable.** It answers 503. See [`docs/rate-limiting.md`](docs/rate-limiting.md).
 
 ---
 
@@ -88,12 +132,8 @@ Tracked follow-up items from the deep-dive global review across `src/credit_simu
 
 ### Security & Reliability
 
-- [ ] **(P1) Add `withAuthTimeout` and user-visible error handling in `/alerts`** — [`web/app/alerts/page.tsx`](web/app/alerts/page.tsx)
-  - Guard `supabase.auth.getSession()` with `withAuthTimeout` and surface `listAlerts`/`deleteAlert` failures instead of swallowing errors silently.
 - [ ] **(P2) Harden CSV export against formula injection and unsanitized filenames** — [`web/app/results/page.tsx`](web/app/results/page.tsx)
   - Neutralize leading `=`, `+`, `-`, `@` in `csvField()` and sanitize the `currency` token in `amortization_*.csv`.
-- [ ] **(P2) Harden auth error hygiene and post-login `next` redirect** — [`web/app/auth/page.tsx`](web/app/auth/page.tsx), [`web/app/auth/callback/route.ts`](web/app/auth/callback/route.ts)
-  - Map Supabase auth errors to friendly localized messages, add a resend cooldown, and support validated same-origin `next` redirects in `/auth/callback`.
 - [ ] **(P2) Restrict `~/.credit_simulator` directory and file permissions on Unix** — [`src/credit_simulator/preferences.py`](src/credit_simulator/preferences.py)
   - Create `~/.credit_simulator` with mode `0o700` and `preferences.json` with `0o600` since it stores income and savings.
 
