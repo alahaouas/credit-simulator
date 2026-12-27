@@ -2,7 +2,8 @@
 
 import { useState, useId } from 'react'
 import { OptimizedResult } from '@/lib/api'
-import { computeRepayment, fmtCurrency, type RepaymentSummary } from '@/lib/calculators'
+import { computeRepayment, type RepaymentSummary } from '@/lib/calculators'
+import { useFmtCurrency } from '@/lib/currencyDisplay'
 import { useI18n } from '@/lib/i18n'
 import { PANEL_INPUT_CLASS, PanelStat } from '@/components/PanelStat'
 
@@ -13,6 +14,7 @@ interface Props {
 
 export default function EarlyRepaymentPanel({ result, currency }: Props) {
   const { t } = useI18n()
+  const fmtCurrency = useFmtCurrency()
   const c = currency
 
   // parseFloat is intentional: this is display-only math with no round-trip to the backend.

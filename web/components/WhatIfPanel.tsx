@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { simulate, SimulateRequest, SimulateResponse, ApiError } from '@/lib/api'
-import { fmtCurrency, resolveCurrencyLabel } from '@/lib/calculators'
+import { resolveCurrencyLabel } from '@/lib/calculators'
+import { useCurrencyDisplay, useFmtCurrency } from '@/lib/currencyDisplay'
 import { DEFAULT_CURRENCY_SYMBOL } from '@/lib/constants'
 import { useI18n } from '@/lib/i18n'
 
@@ -18,7 +19,8 @@ interface Props {
 export default function WhatIfPanel({ original, originalRequest, currency }: Props) {
   const { t } = useI18n()
   const { result } = original
-  const c = resolveCurrencyLabel(currency || DEFAULT_CURRENCY_SYMBOL)
+  const fmtCurrency = useFmtCurrency()
+  const c = resolveCurrencyLabel(currency || DEFAULT_CURRENCY_SYMBOL, useCurrencyDisplay())
 
   const origRate = (parseFloat(result.plan.annual_interest_rate) * 100).toFixed(2)
   const origDuration = result.loan_duration_months.toString()

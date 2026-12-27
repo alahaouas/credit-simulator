@@ -71,13 +71,15 @@ Tracked follow-up items from the deep-dive global review across `src/credit_simu
 
 ### Feature Gaps
 
-- [ ] **Wire `/preferences` into `/simulate` and `/results`** — [`web/app/preferences/page.tsx`](web/app/preferences/page.tsx), [`web/components/SimulatorForm.tsx`](web/components/SimulatorForm.tsx), [`web/app/results/page.tsx`](web/app/results/page.tsx)
+- [x] **Wire `/preferences` into `/simulate` and `/results`** — [`web/app/preferences/page.tsx`](web/app/preferences/page.tsx), [`web/components/SimulatorForm.tsx`](web/components/SimulatorForm.tsx), [`web/app/results/page.tsx`](web/app/results/page.tsx)
   - Load `default_country`, `default_optimization_preference`, and `currency_display` for signed-in users so saved preferences take effect.
 - [ ] **Resolve Belgium (`BE`) rate alert dead end** — [`web/app/alerts/page.tsx`](web/app/alerts/page.tsx), [`src/credit_simulator/fetcher.py`](src/credit_simulator/fetcher.py), [`supabase/functions/rate-alerts/index.ts`](supabase/functions/rate-alerts/index.ts)
   - Add an ECB MIR live rate source for `BE` (matching `DE`/`FR`/`ES`/`IT`/`NL`) or disable unsupported countries in `/alerts`.
-- [ ] **Expose missing `SimulateRequest` inputs in `SimulatorForm`** — [`web/components/SimulatorForm.tsx`](web/components/SimulatorForm.tsx)
+- [x] **Expose missing `SimulateRequest` inputs in `SimulatorForm`** — [`web/components/SimulatorForm.tsx`](web/components/SimulatorForm.tsx)
   - Add optional advanced inputs for `purchase_taxes`, `fixed_loan_duration_months`, `max_monthly_payment`, `preferred_down_payment`, and `opportunity_cost_rate`.
-- [ ] **Surface computed financial insights on `/results`** — [`web/app/results/page.tsx`](web/app/results/page.tsx)
+- [x] **Surface computed financial insights on `/results`** — [`web/app/results/page.tsx`](web/app/results/page.tsx)
   - Display APR (`effective_annual_rate`), LTV, DTI, marginal saving per 1k, effective annual yield, rate-floor down payment, `tier_economics`, and milestone badges (`is_sweet_spot`, `is_rate_floor`, `is_user_choice`).
-- [ ] **Improve navigation, sharing, and export UX** — [`web/app/layout.tsx`](web/app/layout.tsx), [`web/app/results/page.tsx`](web/app/results/page.tsx)
-  - Add a persistent authenticated header with sign-out, a direct Share action from `/results` (when saved), and a clean print/PDF stylesheet.
+- [x] **Add sign-out controls and print/PDF export on `/results`** — [`web/components/SignOutButton.tsx`](web/components/SignOutButton.tsx), [`web/app/results/page.tsx`](web/app/results/page.tsx), [`web/app/globals.css`](web/app/globals.css)
+  - Added SignOutButton on `/` and `/preferences`, and a Print / PDF button with `@media print` styles on `/results`.
+- [ ] **Add direct Share action from `/results`** — [`web/app/results/page.tsx`](web/app/results/page.tsx), [`api/routes/simulate.py`](api/routes/simulate.py)
+  - Return the persisted simulation `id` from `POST /api/simulate` when signed in so `/results` can create/copy a share link directly without navigating to `/history`.

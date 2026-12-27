@@ -20,3 +20,13 @@ body {
 @utility text-balance {
   text-wrap: balance;
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .print\:hidden {
+    display: none !important;
+  }
+}
