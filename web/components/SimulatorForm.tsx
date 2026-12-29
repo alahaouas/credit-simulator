@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { simulate, getProfile, refreshRate, SimulateRequest, ApiError, type CountryProfile } from '@/lib/api'
+import { getOptionalAccessToken } from '@/lib/auth'
 import {
   COUNTRIES,
   OPTIMIZATION_PREFERENCES,
@@ -280,8 +281,6 @@ export default function SimulatorForm() {
       const oppRate = pctToFraction(form.opportunity_cost_rate_pct)
       if (oppRate) req.opportunity_cost_rate = oppRate
       // The API saves the simulation to the user's history when it gets a token.
-      // Loaded on submit to keep the Supabase client out of this public page's bundle.
-      const { getOptionalAccessToken } = await import('@/lib/supabase')
       const result = await simulate(req, await getOptionalAccessToken())
       storeResultSession(result, req)
       router.push('/results')

@@ -10,8 +10,6 @@ These need access to a dashboard, or a check on the live site. No pull request c
 
 ### Keep the live site up
 
-- [x] **Re-enable "Supabase Keep-Alive".** Done on 2026-12-27; it runs daily. Supabase pauses a free project after a week without activity, and GitHub disables scheduled workflows after 60 days without repository activity, so re-enable it after a long quiet period.
-- [x] **Restore the Supabase project** `dqfdjtrcxobhwdnxmorh`. Done on 2026-12-27: the live API reads from it again.
 - [x] **Reinstall Upstash Redis and redeploy.** Done on 2026-12-27: free plan, Frankfurt, database `credit-simulator-ratelimit`.
 
 ### Move to Neon
@@ -42,7 +40,7 @@ The site leaves Supabase for Neon. All the code is on the branch `neon-migration
   alter role credit_web with login password 'SECOND_PASSWORD';
   ```
 
-- [ ] **Vercel → Settings → Environment Variables:** add these for **Preview** only, limited to the branch `neon-migration`.
+- [ ] **Vercel → Settings → Environment Variables:** add these for **Preview** only, limited to the branch `neon-migration`. Details in [`docs/deployment.md`](docs/deployment.md).
 
   | Name | Value |
   |---|---|
@@ -64,7 +62,7 @@ The site leaves Supabase for Neon. All the code is on the branch `neon-migration
 - [ ] **Vercel:** add the same variables for **Production**, with the strings of the main branch, a new `BETTER_AUTH_SECRET` and a new `CRON_SECRET`. Keep the `SUPABASE_*` ones: going back needs them.
 - [ ] **GitHub → Settings → Secrets and variables → Actions:** add the secret `CRON_SECRET`, with the value given to production.
 - [ ] **Move the data**, then merge `neon-migration` into `main`. Everyone has to sign in again.
-- [ ] **GitHub → Actions → Rate alerts:** run it by hand and check that it succeeds.
+- [ ] **GitHub → Actions → Rate alerts:** run it by hand and check that it succeeds. See [`docs/rate-alerts.md`](docs/rate-alerts.md).
 
 **D. After two weeks without a problem**
 
@@ -96,8 +94,6 @@ The site leaves Supabase for Neon. All the code is on the branch `neon-migration
 
 - [x] **Add unit tests for client-side financial calculators** — `web/lib/calculators.ts`, `web/lib/calculators.test.ts`
   - Extracted pure math from `EarlyRepaymentPanel`, `RefinancingBreakEvenPanel`, `OpportunityCostPanel`, and `PurchaseTaxPanel` into `web/lib/calculators.ts` with `node --test` unit tests (`npm run test:unit` in CI).
-- [x] **Test the Supabase Edge Function handler** — [`supabase/functions/rate-alerts/handler.ts`](supabase/functions/rate-alerts/handler.ts), [`supabase/functions/rate-alerts/handler.test.ts`](supabase/functions/rate-alerts/handler.test.ts)
-  - Extracted dependency-injected `createRateAlertsHandler` from `index.ts` and covered auth rejection, 500 error masking, cooldown skipping, no-email-no-cooldown, per-alert error isolation, and rate/user deduplication under `node --test` in CI.
 - [ ] **Track `slowapi` Python 3.16 deprecation warning**
   - `slowapi` calls `asyncio.iscoroutinefunction` (deprecated since Python 3.14, slated for removal in 3.16); upgrade once an upstream fix lands. See [`docs/rate-limiting.md`](docs/rate-limiting.md).
 
@@ -105,8 +101,6 @@ The site leaves Supabase for Neon. All the code is on the branch `neon-migration
 
 ## Code Improvements
 
-- [ ] **Drop the Python fallback of `GET /api/simulations/stats`** — [`api/routes/history.py`](api/routes/history.py)
-  - The aggregation moved to `get_user_simulation_stats` (`010_simulation_stats_rpc.sql`). Once that migration is applied in production, remove the Python scan, so there is one calculation to maintain.
 - [x] **Deduplicate `fetch` + `ApiError` boilerplate in `web/lib/api.ts`** — [`web/lib/api.ts`](web/lib/api.ts)
   - Extracted shared `apiFetch<T>(path, options)` helper with `AbortSignal.timeout(...)`.
 - [x] **Deduplicate UI helpers across result panels** — [`web/components/PanelStat.tsx`](web/components/PanelStat.tsx), [`web/lib/calculators.ts`](web/lib/calculators.ts)
@@ -116,7 +110,7 @@ The site leaves Supabase for Neon. All the code is on the branch `neon-migration
 
 ## Global Code Review Backlog (December 2026 — Pass 2)
 
-Tracked follow-up items from the deep-dive global review across `src/credit_simulator/`, `api/`, `supabase/functions/`, and `web/`.
+Tracked follow-up items from the deep-dive global review across `src/credit_simulator/`, `api/`, and `web/`.
 
 ### Bugs & Code Improvements
 
@@ -141,12 +135,8 @@ Tracked follow-up items from the deep-dive global review across `src/credit_simu
 
 ### Security & Reliability
 
-- [ ] **(P1) Add `withAuthTimeout` and user-visible error handling in `/alerts`** — [`web/app/alerts/page.tsx`](web/app/alerts/page.tsx)
-  - Guard `supabase.auth.getSession()` with `withAuthTimeout` and surface `listAlerts`/`deleteAlert` failures instead of swallowing errors silently.
 - [ ] **(P2) Harden CSV export against formula injection and unsanitized filenames** — [`web/app/results/page.tsx`](web/app/results/page.tsx)
   - Neutralize leading `=`, `+`, `-`, `@` in `csvField()` and sanitize the `currency` token in `amortization_*.csv`.
-- [ ] **(P2) Harden auth error hygiene and post-login `next` redirect** — [`web/app/auth/page.tsx`](web/app/auth/page.tsx), [`web/app/auth/callback/route.ts`](web/app/auth/callback/route.ts)
-  - Map Supabase auth errors to friendly localized messages, add a resend cooldown, and support validated same-origin `next` redirects in `/auth/callback`.
 - [ ] **(P2) Restrict `~/.credit_simulator` directory and file permissions on Unix** — [`src/credit_simulator/preferences.py`](src/credit_simulator/preferences.py)
   - Create `~/.credit_simulator` with mode `0o700` and `preferences.json` with `0o600` since it stores income and savings.
 
@@ -154,7 +144,7 @@ Tracked follow-up items from the deep-dive global review across `src/credit_simu
 
 - [x] **Wire `/preferences` into `/simulate` and `/results`** — [`web/app/preferences/page.tsx`](web/app/preferences/page.tsx), [`web/components/SimulatorForm.tsx`](web/components/SimulatorForm.tsx), [`web/app/results/page.tsx`](web/app/results/page.tsx)
   - Load `default_country`, `default_optimization_preference`, and `currency_display` for signed-in users so saved preferences take effect.
-- [ ] **Resolve Belgium (`BE`) rate alert dead end** — [`web/app/alerts/page.tsx`](web/app/alerts/page.tsx), [`src/credit_simulator/fetcher.py`](src/credit_simulator/fetcher.py), [`supabase/functions/rate-alerts/index.ts`](supabase/functions/rate-alerts/index.ts)
+- [ ] **Resolve Belgium (`BE`) rate alert dead end** — [`web/app/alerts/page.tsx`](web/app/alerts/page.tsx), [`src/credit_simulator/fetcher.py`](src/credit_simulator/fetcher.py)
   - Add an ECB MIR live rate source for `BE` (matching `DE`/`FR`/`ES`/`IT`/`NL`) or disable unsupported countries in `/alerts`.
 - [x] **Expose missing `SimulateRequest` inputs in `SimulatorForm`** — [`web/components/SimulatorForm.tsx`](web/components/SimulatorForm.tsx)
   - Add optional advanced inputs for `purchase_taxes`, `fixed_loan_duration_months`, `max_monthly_payment`, `preferred_down_payment`, and `opportunity_cost_rate`.

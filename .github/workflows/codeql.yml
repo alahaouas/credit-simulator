@@ -33,8 +33,7 @@ on:
       - '.github/*.md'
       - 'LICENSE'
   schedule:
-    # Weekly, Monday 04:23 UTC. Offset from the daily Supabase keep-alive
-    # (06:16 UTC) so the two never contend for a runner.
+    # Weekly, Monday 04:23 UTC.
     - cron: '23 4 * * 1'
 
 permissions:

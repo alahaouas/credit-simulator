@@ -5,8 +5,9 @@ from fastapi import APIRouter, Depends
 
 from ..auth import require_user
 from ..constants import DEFAULT_USER_PREFERENCES
-from ..db import require_db
+from ..db import require_repo
 from ..models import UserPreferencesModel, UserPreferencesResponse
+from ..repo import Repo
 
 router = APIRouter()
 
@@ -14,31 +15,21 @@ router = APIRouter()
 @router.get("/preferences", response_model=UserPreferencesResponse, summary="Get user preferences")
 def get_preferences(
     user_id: str = Depends(require_user),
-    db=Depends(require_db),
+    repo: Repo = Depends(require_repo),
 ) -> dict:
-    resp = (
-        db.table("user_preferences")
-        .select("default_country,default_optimization_preference,currency_display")
-        .eq("user_id", user_id)
-        .execute()
-    )
-    if resp.data:
-        row = resp.data[0]
-        return {k: row[k] for k in DEFAULT_USER_PREFERENCES}
-    return dict(DEFAULT_USER_PREFERENCES)
+    return repo.get_preferences(user_id) or dict(DEFAULT_USER_PREFERENCES)
 
 
 @router.put("/preferences", response_model=UserPreferencesResponse, summary="Update user preferences")
 def update_preferences(
     body: UserPreferencesModel,
     user_id: str = Depends(require_user),
-    db=Depends(require_db),
+    repo: Repo = Depends(require_repo),
 ) -> dict:
-    payload = {
-        "user_id": user_id,
+    preferences = {
         "default_country": body.default_country,
         "default_optimization_preference": body.default_optimization_preference,
         "currency_display": body.currency_display,
     }
-    db.table("user_preferences").upsert(payload).execute()
-    return {k: v for k, v in payload.items() if k != "user_id"}
+    repo.save_preferences(user_id, **preferences)
+    return preferences

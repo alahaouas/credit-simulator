@@ -5,11 +5,10 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from supabase import Client
-
-from ..db import require_db
+from ..db import require_repo
 from ..limiter import limiter
 from ..models import HealthResponse
+from ..repo import Repo
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -28,12 +27,13 @@ def health(response: Response) -> dict:
 
 @router.get("/health/database", response_model=HealthResponse, summary="Check that the database answers")
 @limiter.limit("10/minute")
-def database_health(request: Request, response: Response, db: Client = Depends(require_db)) -> dict:
+def database_health(request: Request, response: Response, repo: Repo = Depends(require_repo)) -> dict:
     """Read one row. The rate limit also makes this check fail when Redis is down."""
     _no_store(response)
     try:
-        db.table("simulations").select("id").limit(1).execute()
+        repo.check()
     except Exception as exc:
-        logger.error("database health check failed: %s", exc)
+        # Type only: the message can contain the host and the role.
+        logger.error("database health check failed: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Database unavailable") from exc
     return {"status": "ok"}

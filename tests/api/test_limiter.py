@@ -128,21 +128,19 @@ class TestForwardedFor:
 
 class TestOptionalUserFeedsTheKey:
     def test_verified_bearer_sets_request_state(self):
-        from unittest.mock import MagicMock  # noqa: PLC0415
-
         from api.auth import optional_user  # noqa: PLC0415
+        from tests.api.conftest import BEARER, USER_ID, make_repo  # noqa: PLC0415
 
-        db = MagicMock()
-        db.auth.get_user.return_value.user.id = "u-42"
         request = _request()
-        assert optional_user(request, authorization="Bearer t", x_api_key=None, db=db) == "u-42"
-        assert client_key(request) == "user:u-42"
+        user_id = optional_user(request, authorization=BEARER, x_api_key=None, repo=make_repo())
+        assert user_id == USER_ID
+        assert client_key(request) == f"user:{USER_ID}"
 
     def test_anonymous_leaves_no_user_on_state(self):
         from api.auth import optional_user  # noqa: PLC0415
 
         request = _request()
-        assert optional_user(request, authorization=None, x_api_key=None, db=None) is None
+        assert optional_user(request, authorization=None, x_api_key=None, repo=None) is None
         assert client_key(request) == "ip:10.0.0.9"
 
 

@@ -56,7 +56,7 @@ def shared(monkeypatch):
 
 def refresh(rate=None, error=None):
     """POST a refresh for FR with a stubbed source; return (response, source calls)."""
-    with patch("api.routes.profiles.fetch_rate") as fetch:
+    with patch("api.rate_cache.fetch_rate") as fetch:
         fetch.return_value = rate
         fetch.side_effect = error
         return client.post("/api/profiles/FR/refresh"), fetch.call_count
@@ -113,7 +113,7 @@ def test_a_rate_older_than_7_days_is_not_served(clock, shared):
 
 
 def test_country_without_live_source_skips_cache_and_fetcher(shared):
-    with patch("api.routes.profiles.fetch_rate") as fetch:
+    with patch("api.rate_cache.fetch_rate") as fetch:
         resp = client.post("/api/profiles/BE/refresh")
     assert resp.status_code == 422
     assert shared.get_calls == 0
@@ -155,3 +155,13 @@ def test_shared_store_needs_a_redis_url(monkeypatch, url, used):
     monkeypatch.delenv("REDIS_URL", raising=False)
     monkeypatch.setenv("RATE_LIMIT_STORAGE_URL", url)
     assert (rate_cache._shared_store() is not None) is used
+
+
+def test_old_rate_is_not_used_where_it_must_be_current(clock, shared):
+    refresh(Decimal("0.039"))
+    clock[0] += 13 * HOUR
+    with patch("api.rate_cache.fetch_rate") as fetch:
+        fetch.side_effect = FetchError("timed out")
+        assert rate_cache.live_rate("FR") == Decimal("0.039")
+        with pytest.raises(FetchError):
+            rate_cache.live_rate("FR", allow_stale=False)

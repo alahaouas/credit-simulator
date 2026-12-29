@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { injectSession, mockSupabaseAuth, MOCK_RESULT } from './fixtures'
+import { mockSignedIn, MOCK_RESULT } from './fixtures'
 
 const MOCK_STATS = {
   total_count: 2,
@@ -39,8 +39,7 @@ test.beforeEach(async ({ page }) => {
     window.localStorage.setItem('locale', 'en')
   })
 
-  await injectSession(page)
-  await mockSupabaseAuth(page)
+  await mockSignedIn(page)
 })
 
 async function mockList(page: Page, items: object[], next_cursor: string | null = null) {

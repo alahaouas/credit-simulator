@@ -1,29 +1,30 @@
-"""Supabase client dependency."""
+"""Database dependencies. The connection string is in ``DATABASE_URL``."""
 from __future__ import annotations
 
 import os
-from functools import lru_cache
+from collections.abc import Iterator
+from functools import partial
 
 from fastapi import Depends, HTTPException
 
-from supabase import Client, create_client
+from .repo import Repo, connect
 
 
-@lru_cache(maxsize=1)
-def _build_client() -> Client | None:
-    url = os.environ.get("SUPABASE_URL", "")
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not url or not key:
-        return None
-    return create_client(url, key)
+def get_repo() -> Iterator[Repo | None]:
+    """Yield the request's database access, or None when no database is configured."""
+    url = os.environ.get("DATABASE_URL", "").strip()
+    if not url:
+        yield None
+        return
+    repo = Repo(partial(connect, url))
+    try:
+        yield repo
+    finally:
+        repo.close()
 
 
-def get_db() -> Client | None:
-    return _build_client()
-
-
-def require_db(db: Client | None = Depends(get_db)) -> Client:
-    """FastAPI dependency that returns the Supabase client or raises HTTP 503."""
-    if db is None:
+def require_repo(repo: Repo | None = Depends(get_repo)) -> Repo:
+    """Like get_repo, but raise HTTP 503 when no database is configured."""
+    if repo is None:
         raise HTTPException(status_code=503, detail="Database unavailable")
-    return db
+    return repo

@@ -7,7 +7,7 @@ limit anything. Without a storage URL the counters stay in memory, which is only
 right for local dev and tests (see docs/rate-limiting.md).
 
 The bucket key is, in order:
-1. ``user:<id>`` when ``optional_user`` verified a Supabase JWT or API key;
+1. ``user:<id>`` when ``optional_user`` verified a sign-in token or API key;
 2. ``ip:<value>`` of ``TRUSTED_CLIENT_IP_HEADER`` (``x-real-ip`` on Vercel, which
    overwrites it with the real client address so a client cannot set it);
 3. ``ip:<entry>`` of ``X-Forwarded-For`` counted ``TRUSTED_PROXY_HOPS`` from the

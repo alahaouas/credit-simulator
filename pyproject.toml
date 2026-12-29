@@ -19,7 +19,9 @@ dependencies = [
     "rich>=13.0",
     "requests>=2.31",
     "fastapi>=0.111",
-    "supabase>=2.4",
+    # Sign-in tokens are signed with Ed25519, which needs the crypto extra.
+    "pyjwt[crypto]>=2.10",
+    "psycopg[binary]>=3.2",
     "slowapi>=0.1.9",
     # Shared rate-limit counters on serverless (RATE_LIMIT_STORAGE_URL, rediss://).
     "redis>=5.0",
@@ -39,8 +41,6 @@ dev = [
     # fallback; nothing in this repo imports httpx directly.
     "httpx2>=2.12",
     "fastapi>=0.111",
-    # tests/db and scripts/migrate.py (docs/neon-setup.md).
-    "psycopg[binary]>=3.2",
 ]
 
 [project.scripts]

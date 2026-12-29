@@ -10,9 +10,10 @@ from credit_simulator.fetcher import has_live_source
 
 from ..auth import require_user
 from ..constants import SUPPORTED_COUNTRIES
-from ..db import require_db
+from ..db import require_repo
 from ..limiter import limiter
 from ..models import AlertListResponse, AlertResponse
+from ..repo import Repo
 
 router = APIRouter()
 
@@ -51,15 +52,8 @@ class RateAlertCreate(BaseModel):
 
 
 @router.get("/alerts", response_model=AlertListResponse, summary="List the user's rate alerts")
-def list_alerts(user_id: str = Depends(require_user), db=Depends(require_db)) -> dict:
-    res = (
-        db.table("rate_alerts")
-        .select("id, country, target_rate, active, created_at, last_notified_at")
-        .eq("user_id", user_id)
-        .order("created_at", desc=True)
-        .execute()
-    )
-    return {"alerts": res.data or []}
+def list_alerts(user_id: str = Depends(require_user), repo: Repo = Depends(require_repo)) -> dict:
+    return {"alerts": repo.list_alerts(user_id)}
 
 
 @router.post("/alerts", status_code=201, response_model=AlertResponse, summary="Create a rate alert")
@@ -68,39 +62,21 @@ def create_alert(
     request: Request,
     body: RateAlertCreate,
     user_id: str = Depends(require_user),
-    db=Depends(require_db),
+    repo: Repo = Depends(require_repo),
 ) -> dict:
-    existing = db.table("rate_alerts").select("id").eq("user_id", user_id).execute()
-    if len(existing.data or []) >= MAX_ALERTS_PER_USER:
+    if repo.count_alerts(user_id) >= MAX_ALERTS_PER_USER:
         raise HTTPException(
             status_code=422,
             detail=f"Maximum of {MAX_ALERTS_PER_USER} rate alerts per user reached",
         )
-    payload = {"user_id": user_id, "country": body.country, "target_rate": body.target_rate}
-    res = db.table("rate_alerts").insert(payload).execute()
-    row = res.data[0] if isinstance(getattr(res, "data", None), list) and res.data else {}
-    return {
-        "id": row.get("id", "") if isinstance(row, dict) else "",
-        "country": body.country,
-        "target_rate": body.target_rate,
-        "active": True,
-        "created_at": row.get("created_at", "") if isinstance(row, dict) else "",
-        "last_notified_at": None,
-    }
+    return repo.create_alert(user_id, country=body.country, target_rate=body.target_rate)
 
 
 @router.delete("/alerts/{alert_id}", status_code=204, summary="Delete a rate alert")
 def delete_alert(
     alert_id: str,
     user_id: str = Depends(require_user),
-    db=Depends(require_db),
+    repo: Repo = Depends(require_repo),
 ) -> None:
-    res = (
-        db.table("rate_alerts")
-        .delete()
-        .eq("id", alert_id)
-        .eq("user_id", user_id)
-        .execute()
-    )
-    if not res.data:
+    if not repo.delete_alert(user_id, alert_id):
         raise HTTPException(status_code=404, detail="Alert not found.")

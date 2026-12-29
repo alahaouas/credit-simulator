@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { injectSession, mockSupabaseAuth, MOCK_SIMULATE_RESPONSE as MOCK_RESPONSE } from './fixtures'
+import { mockSignedIn, MOCK_SIMULATE_RESPONSE as MOCK_RESPONSE } from './fixtures'
 
 // Pin the UI locale and mark the onboarding tour as done so it doesn't
 // auto-start and interfere with form interactions.
@@ -151,8 +151,7 @@ test.describe('simulation request authentication', () => {
   }
 
   test('signed in: the form sends the token, what-if tweaks do not', async ({ page }) => {
-    await injectSession(page)
-    await mockSupabaseAuth(page)
+    await mockSignedIn(page)
     const headers = recordAuthHeaders(page)
 
     await goToResults(page)
@@ -591,8 +590,7 @@ test('saved preferences hydrate /simulate and control currency code display on /
 })
 
 test('a saved preference does not undo a choice made while it was loading', async ({ page }) => {
-  await injectSession(page)
-  await mockSupabaseAuth(page)
+  await mockSignedIn(page)
   let release = () => {}
   const held = new Promise<void>((resolve) => { release = resolve })
   await page.route(/\/api\/preferences$/, async (route) => {

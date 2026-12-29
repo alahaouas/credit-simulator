@@ -15,11 +15,17 @@ from decimal import Decimal
 
 from fastapi.testclient import TestClient
 
-from api.db import get_db
 from api.main import app
-from tests.api.conftest import BASE, BEARER, make_db_mock
+from tests.api.conftest import BASE, BEARER, USER_ID
 
 client = TestClient(app)
+
+# What the API adds to a request that leaves these fields out, as saved in the history.
+_REQUEST_DEFAULTS = {
+    "optimization_preference": "balanced",
+    "include_sweet_spot": True,
+    "include_schedule": False,
+}
 
 # ---------------------------------------------------------------------------
 # Shared fixtures
@@ -281,39 +287,34 @@ class TestSimulateWithAuth:
         resp = client.post("/api/simulate", json=BASE)
         assert resp.status_code == 200
 
-    def test_authenticated_simulate_returns_200(self, mock_db):
+    def test_authenticated_simulate_returns_200(self, repo):
         resp = client.post("/api/simulate", json=BASE, headers={"Authorization": BEARER})
         assert resp.status_code == 200
 
-    def test_authenticated_simulate_saves_to_db(self, mock_db):
-        client.post("/api/simulate", json=BASE, headers={"Authorization": BEARER})
-        mock_db.table.assert_called_with("simulations")
-        mock_db.table.return_value.insert.assert_called_once()
+    def test_authenticated_simulate_saves_to_db(self, repo):
+        body = client.post("/api/simulate", json=BASE, headers={"Authorization": BEARER}).json()
+        repo.save_simulation.assert_called_once_with(
+            USER_ID, inputs={**BASE, **_REQUEST_DEFAULTS}, result=body["result"], schedule=None
+        )
 
-    def test_invalid_token_treated_as_anonymous(self, mock_db):
-        db = make_db_mock(invalid_token=True)
-        app.dependency_overrides[get_db] = lambda: db
-        try:
-            resp = client.post("/api/simulate", json=BASE, headers={"Authorization": "Bearer bad"})
-            assert resp.status_code == 200
-            db.table.return_value.insert.assert_not_called()
-        finally:
-            app.dependency_overrides.clear()
+    def test_failed_save_does_not_lose_the_result(self, repo):
+        repo.save_simulation.side_effect = RuntimeError("db down")
+        resp = client.post("/api/simulate", json=BASE, headers={"Authorization": BEARER})
+        assert resp.status_code == 200
 
-    def test_auth_backend_error_returns_503(self):
+    def test_invalid_token_treated_as_anonymous(self, repo):
+        resp = client.post("/api/simulate", json=BASE, headers={"Authorization": "Bearer bad"})
+        assert resp.status_code == 200
+        repo.save_simulation.assert_not_called()
+
+    def test_auth_backend_error_returns_503(self, repo):
         """Per security-controls rule: auth check that can't resolve must reject."""
-        db = make_db_mock(auth_fail=True)
-        app.dependency_overrides[get_db] = lambda: db
-        try:
-            resp = client.post(
-                "/api/simulate", json=BASE, headers={"Authorization": "Bearer anything"}
-            )
-            assert resp.status_code == 503
-        finally:
-            app.dependency_overrides.clear()
+        repo.list_signing_keys.side_effect = Exception("database unreachable")
+        resp = client.post("/api/simulate", json=BASE, headers={"Authorization": BEARER})
+        assert resp.status_code == 503
 
-    def test_auth_header_without_supabase_returns_503(self):
-        # No override → get_db returns None → 503
+    def test_auth_header_without_database_returns_503(self):
+        # No override → no database is configured → 503
         resp = client.post(
             "/api/simulate", json=BASE,
             headers={"Authorization": "Bearer some-token"},
@@ -430,7 +431,7 @@ class TestSimulateAll:
             # Call the function directly (same thread) to avoid Python 3.11's
             # LOAD_GLOBAL_MODULE bytecode cache, which ignores __globals__ mutations
             # when the route executes in FastAPI's thread-pool executor.
-            response = run_simulate_all(request=fake_request, req=req, user_id=None, db=None)
+            response = run_simulate_all(request=fake_request, req=req, user_id=None)
         finally:
             fn_globals["optimize"] = original
 
@@ -458,21 +459,17 @@ class TestSimulateHeatmap:
     def test_infeasible_inputs_return_422(self):
         assert client.post("/api/simulate/heatmap", json=INFEASIBLE_PAYLOAD).status_code == 422
 
-    def test_resolves_optional_user_for_rate_limit_bucket(self, mock_db):
+    def test_resolves_optional_user_for_rate_limit_bucket(self, repo):
         """Authenticated callers go through optional_user so limiter keys on user:<id>."""
         resp = client.post("/api/simulate/heatmap", json=BASE, headers={"Authorization": BEARER})
         assert resp.status_code == 200
-        mock_db.auth.get_user.assert_called_once()
+        repo.list_signing_keys.assert_called_once()
 
-    def test_auth_backend_error_returns_503(self):
-        db = make_db_mock(auth_fail=True)
-        app.dependency_overrides[get_db] = lambda: db
-        try:
-            resp = client.post(
-                "/api/simulate/heatmap",
-                json=BASE,
-                headers={"Authorization": "Bearer anything"},
-            )
-            assert resp.status_code == 503
-        finally:
-            app.dependency_overrides.clear()
+    def test_auth_backend_error_returns_503(self, repo):
+        repo.list_signing_keys.side_effect = Exception("database unreachable")
+        resp = client.post(
+            "/api/simulate/heatmap",
+            json=BASE,
+            headers={"Authorization": BEARER},
+        )
+        assert resp.status_code == 503

@@ -18,14 +18,14 @@ Audit of the Playwright e2e suite (`web/e2e/`). Use this to resume work later.
   chart container with `overflow-hidden`, and removing `{ force: true }`
   stabilized the test and removed the layout shift.
 - Shared fixtures in `web/e2e/fixtures.ts` (mock responses, `goToResults()`,
-  Supabase session injection).
+  `mockSignedIn()`, `mockSignedOut()`).
 
 ## Done
 
 - [x] **Shared fixture extraction** — `web/e2e/fixtures.ts` exports `MOCK_RESULT`,
   `MOCK_SIMULATE_RESPONSE`, `MOCK_SHARED_RESPONSE`, `MOCK_SCHEDULE`,
   `MOCK_HEATMAP_RESPONSE`, `MOCK_ALL_PREFS_RESPONSE`, `goToResults()`, and the
-  Supabase auth helpers (`injectSession`, `mockSupabaseAuth`). `simulate`,
+  sign-in helpers (`mockSignedIn`, `mockSignedOut`). `simulate`,
   `early-repayment`, `share`, and `history` specs import instead of duplicating.
 - [x] **B6 opportunity-cost panel spec** — `opportunity-cost.spec.ts`.
 - [x] **B3 refinancing break-even** — `refinancing.spec.ts`.
@@ -61,6 +61,5 @@ Audit of the Playwright e2e suite (`web/e2e/`). Use this to resume work later.
   `test.describe('history share panel (A5)')`.
 - [x] C4 custom-profile section inside `SimulatorForm` — `simulate.spec.ts`
   `'C4: custom profile overrides are included in the simulate request body'`.
-- [x] `/auth/callback` PKCE route — `auth.spec.ts` (no-code + code variants).
-  Note: the with-code test relies on Supabase client catching its own network
-  errors internally; if it starts flaking, wrap the handler in try/catch.
+- [x] Sign-in page — `auth.spec.ts`. The server side is in
+  `web/lib/auth-server.test.ts`.

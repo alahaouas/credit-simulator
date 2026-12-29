@@ -36,10 +36,6 @@ Thumbs.db
 .env.local
 .env.*.local
 
-# Supabase
-supabase/.temp
-supabase/.temp.claude/
-
 # Next.js
 web/.next/
 web/node_modules/

@@ -132,10 +132,10 @@ Error body:
 
 ## Authentication
 
-History endpoints require a Supabase JWT in the `Authorization` header:
+History endpoints require a sign-in token in the `Authorization` header. The web app gets one from `/api/auth/token` (see [authentication.md](authentication.md)); it lasts 15 minutes. Scripts should use an [API key](#api-key-authentication-e3):
 
 ```
-Authorization: Bearer <supabase-access-token>
+Authorization: Bearer <token>
 ```
 
 `POST /api/simulate` accepts the header optionally — without it the result is returned but not saved.
@@ -145,15 +145,14 @@ Authorization: Bearer <supabase-access-token>
 | No header | Anonymous — simulation runs, no persistence |
 | Valid JWT | Authenticated — result saved to database |
 | Invalid JWT | Treated as anonymous (silently) |
-| Header present but `SUPABASE_URL` not set | `503 Service Unavailable` |
+| Header present but the database is not configured or not reachable | `503 Service Unavailable` |
 | No header on history endpoints | `401 Unauthorized` |
 
 ### Environment variables
 
 | Variable | Purpose |
 |---|---|
-| `SUPABASE_URL` | Project URL (e.g. `https://xyz.supabase.co`) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service-role secret key for server-side operations |
+| `DATABASE_URL` | Postgres connection string. See [deployment.md](deployment.md). |
 
 ---
 
@@ -189,7 +188,7 @@ is not shared or its link has expired.
 | HTTP status | Cause |
 |---|---|
 | `401 Unauthorized` | Missing or invalid token |
-| `503 Service Unavailable` | Supabase not configured |
+| `503 Service Unavailable` | Database not configured or not reachable |
 
 ---
 
@@ -401,13 +400,13 @@ Revoke an API key. Returns `204 No Content`.
 
 ## API key authentication (E3)
 
-In addition to `Authorization: Bearer <supabase_jwt>`, all endpoints that accept auth also accept an API key:
+In addition to `Authorization: Bearer <token>`, all endpoints that accept auth also accept an API key:
 
 ```
 X-Api-Key: csim_<64 hex chars>
 ```
 
-API keys are useful for headless scripts and CI pipelines where a Supabase magic-link flow is impractical.
+API keys are useful for headless scripts and CI pipelines where signing in by email is impractical.
 
 ---
 

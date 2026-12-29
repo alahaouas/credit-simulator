@@ -1,22 +1,8 @@
-/* global process, URL */
+/* global process */
 /** @type {import('next').NextConfig} */
 const BACKEND_URL = process.env.BACKEND_URL ?? 'http://localhost:8000'
 
 const isDev = process.env.NODE_ENV !== 'production'
-
-/** Origin of a configured URL, or '' when unset or malformed. */
-function origin(url) {
-  try {
-    return url ? new URL(url).origin : ''
-  } catch {
-    return ''
-  }
-}
-
-// The browser talks to Supabase directly; the API is same-origin (/api/*).
-const connectSrc = ["'self'", origin(process.env.NEXT_PUBLIC_SUPABASE_URL)]
-  .filter(Boolean)
-  .join(' ')
 
 const csp = [
   "default-src 'self'",
@@ -24,7 +10,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  `connect-src ${connectSrc}`,
+  "connect-src 'self'",
   "object-src 'none'",
   "frame-ancestors 'none'",
   "base-uri 'self'",
@@ -50,12 +36,14 @@ const nextConfig = {
   experimental: {
     // Tree-shake package imports so webpack serializes smaller module chunks,
     // eliminating the "Serializing big strings" pack-cache warnings in dev.
-    optimizePackageImports: ['recharts', '@supabase/supabase-js', '@supabase/ssr'],
+    optimizePackageImports: ['recharts'],
   },
   async rewrites() {
     return [
       {
-        source: '/api/:path*',
+        // Everything but /api/auth/*, which app/api/auth serves. On Vercel, vercel.json
+        // does this routing.
+        source: '/api/:path((?!auth(?:/|$)).*)',
         destination: `${BACKEND_URL}/api/:path*`,
       },
     ]

@@ -12,9 +12,10 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..auth import require_user
-from ..db import require_db
+from ..db import require_repo
 from ..limiter import limiter
 from ..models import SharedSimulationResponse, ShareTokenResponse
+from ..repo import Repo
 
 router = APIRouter()
 
@@ -25,33 +26,19 @@ SHARE_TOKEN_TTL = timedelta(days=30)
 def generate_share_token(
     sim_id: str,
     user_id: str = Depends(require_user),
-    db=Depends(require_db),
+    repo: Repo = Depends(require_repo),
 ) -> dict:
-    check = (
-        db.table("simulations")
-        .select("id,share_token,share_token_expires_at")
-        .eq("id", sim_id)
-        .eq("user_id", user_id)
-        .execute()
-    )
-    if not check.data:
+    row = repo.get_simulation(user_id, sim_id)
+    if row is None:
         raise HTTPException(status_code=404, detail="Simulation not found")
 
-    row = check.data[0]
     existing = active_share_token(row)
     if existing:
         return {"share_token": existing, "expires_at": row.get("share_token_expires_at")}
 
     token = secrets.token_urlsafe(32)
     new_expiry = (datetime.now(UTC) + SHARE_TOKEN_TTL).isoformat()
-    resp = (
-        db.table("simulations")
-        .update({"share_token": token, "share_token_expires_at": new_expiry})
-        .eq("id", sim_id)
-        .eq("user_id", user_id)
-        .execute()
-    )
-    if not resp.data:
+    if not repo.set_share_token(user_id, sim_id, token, new_expiry):
         raise HTTPException(status_code=500, detail="Failed to save share token")
     return {"share_token": token, "expires_at": new_expiry}
 
@@ -74,16 +61,9 @@ def active_share_token(row: dict) -> str | None:
 def revoke_share_token(
     sim_id: str,
     user_id: str = Depends(require_user),
-    db=Depends(require_db),
+    repo: Repo = Depends(require_repo),
 ) -> None:
-    resp = (
-        db.table("simulations")
-        .update({"share_token": None, "share_token_expires_at": None})
-        .eq("id", sim_id)
-        .eq("user_id", user_id)
-        .execute()
-    )
-    if not resp.data:
+    if not repo.set_share_token(user_id, sim_id, None, None):
         raise HTTPException(status_code=404, detail="Simulation not found")
 
 
@@ -92,18 +72,12 @@ def revoke_share_token(
 def get_shared_simulation(
     request: Request,
     token: str,
-    db=Depends(require_db),
+    repo: Repo = Depends(require_repo),
 ) -> dict:
-    resp = (
-        db.table("simulations")
-        .select("id,created_at,name,result,share_token_expires_at")
-        .eq("share_token", token)
-        .execute()
-    )
-    if not resp.data:
+    row = repo.find_shared_simulation(token)
+    if row is None:
         raise HTTPException(status_code=404, detail="Shared simulation not found")
 
-    row = resp.data[0]
     expires_at = row.pop("share_token_expires_at", None)
     if expires_at is not None and _parse_iso(expires_at) <= datetime.now(UTC):
         raise HTTPException(status_code=404, detail="Shared simulation not found")
