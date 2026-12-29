@@ -15,8 +15,8 @@ These need access to a dashboard, or a check on the live site. No pull request c
 ### Move to Neon
 
 - [x] **Production runs on Neon** since 2026-12-29 ([#312](https://github.com/alahaouas/credit-simulator/pull/312)), with an empty database: accounts and history were not copied from Supabase. E-mails go through Brevo. The variables are described in [`docs/deployment.md`](docs/deployment.md).
-- [ ] **Create an account on an uptime monitor**, and add the addresses of [`docs/monitoring.md`](docs/monitoring.md). Check the database once an hour at most: each check wakes it, and the free plan has a limit of hours.
-- [ ] **Vercel:** save `KV_URL`, `REDIS_URL`, `KV_REST_API_TOKEN` and `KV_REST_API_READ_ONLY_TOKEN` as *Secret*. Do not rotate them for that: a rotation cancels the old password at once, and the site refuses simulations until it is deployed again.
+- [ ] **Monitoring:** create an account on Hyperping (or a similar uptime service), then add the addresses of [`docs/monitoring.md`](docs/monitoring.md): `/`, `/api/health` and `/api/auth/ok` every 5 minutes, `/api/health/database` once an hour at most. Each database check wakes it, and the free plan has a limit of hours.
+- [x] **Vercel:** `KV_URL`, `REDIS_URL`, `KV_REST_API_TOKEN` and `KV_REST_API_READ_ONLY_TOKEN` are saved as *Secret*, for Production only, so previews have no Redis. Done on 2026-12-29, and checked after a redeploy. Rotating them cancels the old password at once: the site refuses simulations until it is deployed again.
 
 **From 2027-01-12, after two weeks without a problem.** Until then, going back means restoring the paused Supabase project, then using Vercel's Instant Rollback.
 
