@@ -296,6 +296,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Put only the minimum required down payment; every extra euro costs "
             "you ({opp_pct}% − {yield_pct}%) in forgone returns."
         ),
+        "reason.raised_to_afford": (
+            "With {rule_dp} {currency}, the installment over {n} months would exceed "
+            "your monthly limit: {sweet_dp} {currency} is the smallest down payment that fits."
+        ),
         "reserve_warning": (
             "Note: even the minimum down payment exceeds the {n}-month income reserve "
             "({reserve} {currency}). "
@@ -583,6 +587,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "investir le surplus rapporte plus qu'il n'économise en intérêts. "
             "N'apportez que le minimum requis ; chaque euro supplémentaire vous coûte "
             "({opp_pct}% − {yield_pct}%) en rendement non perçu."
+        ),
+        "reason.raised_to_afford": (
+            "Avec {rule_dp} {currency}, la mensualité sur {n} mois dépasserait "
+            "votre plafond : {sweet_dp} {currency} est le plus petit apport qui convient."
         ),
         "reserve_warning": (
             "Note : même l'apport minimum dépasse la réserve de {n} mois de revenus "

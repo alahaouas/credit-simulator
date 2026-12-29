@@ -113,7 +113,7 @@ The buyer may optionally specify which objective to prioritize. Defaults to `bal
 | `minimize_monthly_payment` | Minimize the monthly installment |
 | `minimize_duration` | Repay the loan as fast as possible |
 | `minimize_down_payment` | Preserve savings by contributing as little upfront as possible |
-| `balanced` | Trade-off between total cost and monthly payment (default). Both metrics are min-max normalised over the feasible grid and summed, so neither dominates by magnitude; the result lands between the `minimize_total_cost` and `minimize_monthly_payment` plans. |
+| `balanced` | Default. The down payment is the one that the sweet-spot rule recommends (§4.5), so the plan and the analysis always agree. The duration is the best trade-off between total cost and monthly payment: both are min-max normalised and summed. The down payment is not part of that trade-off, because both metrics fall as it rises: the plan would always spend all the savings. |
 
 ---
 
@@ -244,6 +244,8 @@ For a fixed-rate mortgage the marginal interest saving per extra unit of down pa
 | Loan APR ≤ opportunity-cost rate | Use the **effective floor** (see below) and invest the rest |
 
 The default **opportunity-cost rate** is **3.5 %** (configurable in `config.py`).
+
+**Affordability**: when the installment at that amount exceeds the monthly cap, the sweet spot is the smallest larger down payment that fits, and the explanation says so. If none fits, the rule's amount is kept.
 
 #### Effective floor (surcharge zone rule)
 

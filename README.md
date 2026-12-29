@@ -122,7 +122,7 @@ Available flags:
 | `minimize_monthly_payment` | Minimizes the monthly installment |
 | `minimize_duration` | Repays as fast as possible |
 | `minimize_down_payment` | Preserves savings (smallest upfront amount) |
-| `balanced` | System-chosen trade-off across all dimensions |
+| `balanced` | Recommended down payment (sweet spot), with the best cost/payment trade-off for the duration |
 
 ---
 
