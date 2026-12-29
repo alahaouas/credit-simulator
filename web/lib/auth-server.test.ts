@@ -43,6 +43,9 @@ describe('sign-in server', { skip: serverUrl ? false : 'TEST_DATABASE_URL is not
   })
 
   after(async () => {
+    // end() resolves just before the connections are closed, so the forced drop can
+    // still cut one. Without a listener that error would fail the whole file.
+    for (const pool of [web, owner]) pool?.on('error', () => {})
     await web?.end()
     await owner?.end()
     await admin.query(`drop database ${name} with (force)`)
