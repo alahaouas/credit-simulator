@@ -19,7 +19,10 @@ The site leaves Supabase for Neon. All the code is on the branch `neon-migration
 **A. Prepare**
 
 - [x] Neon project created (Frankfurt, Postgres 18), GitHub secret `DATABASE_URL_DIRECT` set, tables created.
-- [ ] **Create a mailbox for the site**, not a personal one, for example `no-reply@` your domain. Note its outgoing server (SMTP) and its password.
+- [ ] **Create a Brevo account** (free plan: 300 emails a day). It sends the site's emails as `no-reply@` your domain, so no new mailbox is needed. First check in its data processing agreement that the data stays in the EU.
+- [ ] **Brevo → Senders & domains:** add your domain, and copy the DNS records that Brevo shows to the company that manages the domain. Leave the MX records alone: they deliver your current email. If an SPF or DMARC record already exists, merge the two rather than add a second one. Then add the sender `no-reply@` your domain.
+- [ ] **Brevo → SMTP & API → SMTP:** create an SMTP key (not an API key). Leave the restriction to authorized IP addresses off for SMTP keys: Vercel's addresses change.
+- [ ] **Brevo:** turn click tracking off for transactional emails if the account offers it. It can rewrite the sign-in links.
 
 **B. Test on a preview**
 
@@ -44,14 +47,14 @@ The site leaves Supabase for Neon. All the code is on the branch `neon-migration
   | `DATABASE_URL` | Neon → Connect, branch `dev`, connection pooling **on**. Replace the user with `credit_api` and the password with the first one. |
   | `DATABASE_URL_WEB` | The same string, with `credit_web` and the second password. |
   | `BETTER_AUTH_SECRET` | A third value from the PowerShell command. |
-  | `SMTP_HOST` | Outgoing server of the mailbox. |
-  | `SMTP_PORT` | Only if it is not 465. |
-  | `SMTP_USER` | Usually the full address of the mailbox. |
-  | `SMTP_PASSWORD` | Password of the mailbox. |
-  | `EMAIL_FROM` | `Credit Simulator <no-reply@example.com>`, with the address of the mailbox. |
+  | `SMTP_HOST` | `smtp-relay.brevo.com` |
+  | `SMTP_PORT` | Not needed: the site uses 465 by default, and Brevo accepts it. |
+  | `SMTP_USER` | The login shown on Brevo's SMTP page. It may differ from your account email. |
+  | `SMTP_PASSWORD` | The SMTP key. |
+  | `EMAIL_FROM` | `Credit Simulator <no-reply@example.com>`, with the sender added in Brevo. |
   | `CRON_SECRET` | A fourth value from the PowerShell command. |
 
-- [ ] **Deploy `neon-migration` again**, because Vercel applies variables to new deployments only. Then test on the preview: sign in from the email, run a simulation, find it in the history, share it, sign out.
+- [ ] **Deploy `neon-migration` again**, because Vercel applies variables to new deployments only. Then test on the preview: sign in from the email (its link must point to the preview, not to Brevo), run a simulation, find it in the history, share it, sign out.
 
 **C. Switch production** (the order and the details are in phase 5 of [`docs/neon-migration-plan.md`](docs/neon-migration-plan.md))
 

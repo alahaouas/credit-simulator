@@ -1,9 +1,14 @@
 version: 2
+# cooldown: wait 7 days before proposing a new version, because small updates merge by
+# themselves and a harmful release is usually withdrawn within days. Security fixes are
+# not delayed.
 updates:
   - package-ecosystem: pip
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       python-minor-patch:
@@ -13,6 +18,8 @@ updates:
     directory: /web
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     ignore:
       - dependency-name: next
@@ -31,3 +38,5 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
