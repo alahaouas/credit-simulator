@@ -174,7 +174,9 @@ def _is_affordable(params: ResolvedParams, down_payment: Decimal, duration: int)
     payment = compute_emi(principal, rate, duration) + compute_monthly_insurance(
         principal, params.insurance_rate
     )
-    return payment <= _effective_cap(params)
+    # optimize() checks the exact installment, then the one rounded to the cent.
+    rounded = payment.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return max(payment, rounded) <= _effective_cap(params)
 
 
 def _advise_down_payment(
