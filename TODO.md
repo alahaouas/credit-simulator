@@ -14,65 +14,19 @@ These need access to a dashboard, or a check on the live site. No pull request c
 
 ### Move to Neon
 
-The site leaves Supabase for Neon. All the code is on the branch `neon-migration`; what is left is configuration. **Never write any of these values in the repository, an issue or a chat:** the repository is public.
+- [x] **Production runs on Neon** since 2026-12-29 ([#312](https://github.com/alahaouas/credit-simulator/pull/312)), with an empty database: accounts and history were not copied from Supabase. E-mails go through Brevo. The variables are described in [`docs/deployment.md`](docs/deployment.md).
+- [ ] **Create an account on an uptime monitor**, and add the addresses of [`docs/monitoring.md`](docs/monitoring.md). Check the database once an hour at most: each check wakes it, and the free plan has a limit of hours.
+- [ ] **Vercel:** save `KV_URL`, `REDIS_URL`, `KV_REST_API_TOKEN` and `KV_REST_API_READ_ONLY_TOKEN` as *Secret*. Do not rotate them for that: a rotation cancels the old password at once, and the site refuses simulations until it is deployed again.
 
-**A. Prepare**
-
-- [x] Neon project created (Frankfurt, Postgres 18), GitHub secret `DATABASE_URL_DIRECT` set, tables created.
-- [ ] **Create a Brevo account** (free plan: 300 emails a day). It sends the site's emails as `no-reply@` your domain, so no new mailbox is needed. First check in its data processing agreement that the data stays in the EU.
-- [ ] **Brevo → Senders & domains:** add your domain, and copy the DNS records that Brevo shows to the company that manages the domain. Leave the MX records alone: they deliver your current email. If an SPF or DMARC record already exists, merge the two rather than add a second one. Then add the sender `no-reply@` your domain.
-- [ ] **Brevo → SMTP & API → SMTP:** create an SMTP key (not an API key). Leave the restriction to authorized IP addresses off for SMTP keys: Vercel's addresses change.
-- [ ] **Brevo:** turn click tracking off for transactional emails if the account offers it. It can rewrite the sign-in links.
-
-**B. Test on a preview**
-
-- [ ] **Neon:** create a branch named `dev` from the main one. Do it before production has users: a branch copies the data.
-- [ ] **Create two passwords.** Run this once for each, in PowerShell. They have no special character, so they can go in a connection string as they are.
-
-  ```powershell
-  [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-  ```
-
-- [ ] **Neon → SQL Editor, branch `dev`:** set them.
-
-  ```sql
-  alter role credit_api with login password 'FIRST_PASSWORD';
-  alter role credit_web with login password 'SECOND_PASSWORD';
-  ```
-
-- [ ] **Vercel → Settings → Environment Variables:** add these for **Preview** only, limited to the branch `neon-migration`. Details in [`docs/deployment.md`](docs/deployment.md).
-
-  | Name | Value |
-  |---|---|
-  | `DATABASE_URL` | Neon → Connect, branch `dev`, connection pooling **on**. Replace the user with `credit_api` and the password with the first one. |
-  | `DATABASE_URL_WEB` | The same string, with `credit_web` and the second password. |
-  | `BETTER_AUTH_SECRET` | A third value from the PowerShell command. |
-  | `SMTP_HOST` | `smtp-relay.brevo.com` |
-  | `SMTP_PORT` | Not needed: the site uses 465 by default, and Brevo accepts it. |
-  | `SMTP_USER` | The login shown on Brevo's SMTP page. It may differ from your account email. |
-  | `SMTP_PASSWORD` | The SMTP key. |
-  | `EMAIL_FROM` | `Credit Simulator <no-reply@example.com>`, with the sender added in Brevo. |
-  | `CRON_SECRET` | A fourth value from the PowerShell command. |
-
-- [ ] **Deploy `neon-migration` again**, because Vercel applies variables to new deployments only. Then test on the preview: sign in from the email (its link must point to the preview, not to Brevo), run a simulation, find it in the history, share it, sign out.
-
-**C. Switch production** (the order and the details are in phase 5 of [`docs/neon-migration-plan.md`](docs/neon-migration-plan.md))
-
-- [ ] **Neon → SQL Editor, main branch:** set two **new** passwords for `credit_api` and `credit_web`, as in B.
-- [ ] **Vercel:** add the same variables for **Production**, with the strings of the main branch, a new `BETTER_AUTH_SECRET` and a new `CRON_SECRET`. Keep the `SUPABASE_*` ones: going back needs them.
-- [ ] **GitHub → Settings → Secrets and variables → Actions:** add the secret `CRON_SECRET`, with the value given to production.
-- [ ] **Move the data**, then merge `neon-migration` into `main`. Everyone has to sign in again.
-- [ ] **GitHub → Actions → Rate alerts:** run it by hand and check that it succeeds. See [`docs/rate-alerts.md`](docs/rate-alerts.md).
-
-**D. After two weeks without a problem**
+**From 2027-01-12, after two weeks without a problem.** Until then, going back means restoring the paused Supabase project, then using Vercel's Instant Rollback.
 
 - [ ] Delete the `SUPABASE_*` and `NEXT_PUBLIC_SUPABASE_*` variables in Vercel, and the `SUPABASE_*` secrets in GitHub.
-- [ ] Delete the Supabase project. **This cannot be undone.**
+- [ ] Delete the Supabase project of this site. **This cannot be undone**, and it holds the only copy of the old accounts and simulations.
 
 ### Checks on the live site
 
-- [ ] **History:** sign in, run a simulation from the form, and check that it appears in `/history`.
-- [ ] **Share links:** share that simulation, reload `/history`, and check that the link and its Revoke button are still there.
+- [x] **History:** a simulation run while signed in appears in `/history`. Checked on 2026-12-29, on Neon.
+- [x] **Share links:** the link opens signed out, survives a reload, and stops working once revoked. Checked on 2026-12-29, on Neon.
 - [ ] **Dependabot:** on the next patch or minor pull request, check that the auto-merge workflow runs and that GitHub accepts the merge.
 
 ### Decisions
