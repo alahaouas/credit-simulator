@@ -8,7 +8,7 @@ Status: in progress · started 2026-12-27
 > - **Sign-in: Option B, self-hosted Better Auth.** `@neon/auth` 0.10.0 fails the Phase 0 gate: npm refuses to install it next to Next 15.5 (`ERESOLVE`). `better-auth` 1.7.32 installs, adds no advisory, type-checks and builds. A test build completed a magic-link sign-in, sign-out, and a 15-minute EdDSA token that PyJWT verified.
 > - **User ids are kept.** Wherever this plan describes Option A (Neon Auth, trusted domains, `user_id_map`, `NEON_AUTH_*` variables), it no longer applies.
 > - **Sign-in as built** (Phase 3, [authentication.md](authentication.md)) replaces §3.5: the API reads the public keys from the `"jwks"` table instead of over HTTP, and issuer and audience are fixed names. No middleware and no `/auth/callback` route.
-> - **Emails** go through SMTP, from a mailbox on the owner's domain, instead of Resend (which stores its data in the United States). This also applies to the rate alerts of Phase 4.
+> - **Emails** go through SMTP with Brevo, on the owner's domain, instead of Resend (which stores its data in the United States). This also applies to the rate alerts of Phase 4.
 > - **Variables of Phase 5:** `DATABASE_URL`, `DATABASE_URL_WEB`, `BETTER_AUTH_SECRET`, `SMTP_*`, `EMAIL_FROM`, `CRON_SECRET`, `FRED_API_KEY`. See [deployment.md](deployment.md).
 > - **Before the switch of Phase 5**, bring the migrations that exist only on `neon-migration` (003 and later) to `main` in a PR of their own, so that Deploy to Neon applies them before the new code needs them.
 > - **Done:** Phase 1 ([#296](https://github.com/alahaouas/credit-simulator/pull/296)), Phase 2 ([#297](https://github.com/alahaouas/credit-simulator/pull/297)), Phase 3 ([#298](https://github.com/alahaouas/credit-simulator/pull/298)).

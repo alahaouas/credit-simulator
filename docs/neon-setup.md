@@ -1,6 +1,6 @@
 # Neon setup
 
-The database side of the migration from Supabase to Neon. **Production still runs on Supabase**; nothing reads this database yet.
+The database of the site, since the move from Supabase. The history of that move is in [neon-migration-plan.md](neon-migration-plan.md).
 
 ## 1. Project
 
