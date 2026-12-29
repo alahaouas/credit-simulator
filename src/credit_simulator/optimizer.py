@@ -77,8 +77,9 @@ def _score(
 def _select_balanced(candidates: list[Candidate]) -> Candidate:
     """Pick the best compromise between total cost and monthly payment.
 
-    Both metrics are min-max normalised over the feasible grid, so the score is
-    scale-free and neither term dominates purely because of its magnitude.
+    The candidates come from `_balanced_grid`, or share the down payment the buyer
+    pinned. Both metrics are min-max normalised over them, so the score is scale-free
+    and neither term dominates purely because of its magnitude.
 
     The previous key, total_cost + monthly_payment * duration, reduced
     algebraically to 2 * total_cost - down_payment + constant, so "balanced"
@@ -134,6 +135,156 @@ def _build_duration_candidates(params: ResolvedParams) -> list[int]:
     return candidates
 
 
+@dataclass(frozen=True)
+class _DownPaymentAdvice:
+    """The recommended down payment for one duration, and the figures behind it."""
+    down_payment: Decimal            # the recommendation: affordable whenever possible
+    rule_down_payment: Decimal       # before the affordability check
+    effective_floor: Decimal         # cheapest down payment outside the surcharge tiers
+    rate_floor: Decimal | None       # cheapest down payment reaching the lowest-rate tier
+    reserve_cap: Decimal             # largest one that keeps the income reserve
+    floor_principal: Decimal
+    floor_rate: Decimal
+    floor_plan: LoanPlan             # plan at the effective floor
+    rate_floor_apr: Decimal | None
+    is_efficient: bool               # loan APR above the opportunity cost
+    capped_at_rate_floor: bool
+    is_affordable: bool
+
+
+def _effective_cap(params: ResolvedParams) -> Decimal:
+    """Monthly cap: the stricter of the DTI limit and the absolute payment cap (§4.2)."""
+    return min(
+        params.monthly_net_income * params.max_debt_ratio,
+        params.max_monthly_payment,
+    )
+
+
+def _round_up_to_step(amount: Decimal) -> Decimal:
+    return (amount / STEP_DOWN_PAYMENT).to_integral_value(
+        rounding=ROUND_CEILING
+    ) * STEP_DOWN_PAYMENT
+
+
+def _is_affordable(params: ResolvedParams, down_payment: Decimal, duration: int) -> bool:
+    principal = params.total_acquisition_cost - down_payment
+    if principal <= ZERO:
+        return True
+    rate = params.rate_for_ltv(principal / params.property_price)
+    payment = compute_emi(principal, rate, duration) + compute_monthly_insurance(
+        principal, params.insurance_rate
+    )
+    # optimize() checks the exact installment, then the one rounded to the cent.
+    rounded = payment.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return max(payment, rounded) <= _effective_cap(params)
+
+
+def _advise_down_payment(
+    params: ResolvedParams, opp_rate: Decimal, duration: int, candidates: list[Decimal]
+) -> _DownPaymentAdvice:
+    """Apply the decision rule of §4.5. Shared by `balanced` and by the sweet-spot analysis."""
+    min_dp = candidates[0]
+    min_ltv = (params.total_acquisition_cost - min_dp) / params.property_price
+    effective_floor = min_dp
+    if params.rate_for_ltv(min_ltv) - params.annual_interest_rate > ZERO:
+        non_surcharge = [t for t in params.ltv_rate_tiers if t.rate_delta <= ZERO]
+        if non_surcharge:
+            nearest = max(non_surcharge, key=lambda t: t.ltv_max)
+            floor = _round_up_to_step(
+                params.total_acquisition_cost - params.property_price * nearest.ltv_max
+            )
+            if floor <= params.available_savings:
+                effective_floor = floor
+
+    rate_floor: Decimal | None = None
+    if params.ltv_rate_tiers:
+        best_tier = min(params.ltv_rate_tiers, key=lambda t: t.rate_delta)
+        exact = params.total_acquisition_cost - params.property_price * best_tier.ltv_max
+        if exact > params.min_down_payment:
+            rounded = _round_up_to_step(exact)
+            if params.min_down_payment < rounded <= params.available_savings:
+                rate_floor = rounded
+
+    floor_principal = params.total_acquisition_cost - effective_floor
+    floor_rate = params.rate_for_ltv(floor_principal / params.property_price)
+    floor_plan = compute_loan_plan(floor_principal, floor_rate, params.insurance_rate, duration)
+    is_efficient = floor_plan.effective_annual_rate > opp_rate
+
+    # When efficient at the floor, check whether efficiency reverses at the rate floor.
+    # The best-tier APR may drop below the opportunity cost, making further increases
+    # unprofitable. In that case cap the sweet spot at the rate floor, not the reserve.
+    rate_floor_apr: Decimal | None = None
+    capped_at_rate_floor = False
+    if is_efficient and rate_floor is not None:
+        principal = params.total_acquisition_cost - rate_floor
+        rate = params.rate_for_ltv(principal / params.property_price)
+        rate_floor_apr = compute_loan_plan(
+            principal, rate, params.insurance_rate, duration
+        ).effective_annual_rate
+        capped_at_rate_floor = rate_floor_apr <= opp_rate
+
+    reserve_limit = (
+        params.available_savings - SWEET_SPOT_RESERVE_MONTHS * params.monthly_net_income
+    )
+    reserve_cap = next((c for c in reversed(candidates) if c <= reserve_limit), min_dp)
+
+    if not is_efficient:
+        rule_dp = effective_floor
+    elif capped_at_rate_floor:
+        assert rate_floor is not None
+        rule_dp = rate_floor
+    else:
+        rule_dp = reserve_cap
+
+    # A recommendation whose installment busts the cap is no use to the buyer: take
+    # the smallest larger down payment that fits.
+    affordable_dp = next(
+        (c for c in [rule_dp, *candidates]
+         if c >= rule_dp and _is_affordable(params, c, duration)),
+        None,
+    )
+    return _DownPaymentAdvice(
+        down_payment=rule_dp if affordable_dp is None else affordable_dp,
+        rule_down_payment=rule_dp,
+        effective_floor=effective_floor,
+        rate_floor=rate_floor,
+        reserve_cap=reserve_cap,
+        floor_principal=floor_principal,
+        floor_rate=floor_rate,
+        floor_plan=floor_plan,
+        rate_floor_apr=rate_floor_apr,
+        is_efficient=is_efficient,
+        capped_at_rate_floor=capped_at_rate_floor,
+        is_affordable=affordable_dp is not None,
+    )
+
+
+def _balanced_grid(
+    params: ResolvedParams, candidates_dp: list[Decimal], durations: list[int]
+) -> list[tuple[Decimal, int]]:
+    """Return the points `balanced` chooses from: the advised down payment per duration.
+
+    Total cost and monthly payment both fall as the down payment rises, so weighing
+    them over every down payment always spent all the savings. The down payment
+    follows the sweet-spot rule instead, and only the duration is a compromise.
+    """
+    advised = [
+        (d, _advise_down_payment(params, params.opportunity_cost_rate, d, candidates_dp))
+        for d in durations
+    ]
+    advised = [(d, a) for d, a in advised if a.is_affordable]
+    unraised = [(d, a) for d, a in advised if a.down_payment == a.rule_down_payment]
+    if not unraised and advised:
+        # No duration affords the rule's amount: stay as close to it as possible.
+        lowest = min(a.down_payment for _d, a in advised)
+        unraised = [(d, a) for d, a in advised if a.down_payment == lowest]
+    # The rule can advise buying in cash; a plan needs a loan, so step just below.
+    with_loan = [c for c in candidates_dp if c < params.total_acquisition_cost]
+    if not with_loan:
+        return []
+    return [(min(a.down_payment, with_loan[-1]), d) for d, a in unraised]
+
+
 def optimize(params: ResolvedParams) -> OptimizedResult:
     """Run the grid search and return the best feasible plan.
 
@@ -146,11 +297,7 @@ def optimize(params: ResolvedParams) -> OptimizedResult:
             f"Valid values: {', '.join(sorted(VALID_PREFERENCES))}"
         )
 
-    # Effective monthly cap = stricter of DTI limit and absolute payment cap (§4.2).
-    effective_cap = min(
-        params.monthly_net_income * params.max_debt_ratio,
-        params.max_monthly_payment,
-    )
+    effective_cap = _effective_cap(params)
 
     # If the user pinned a down payment, evaluate only that; otherwise grid-search.
     if params.preferred_down_payment is not None:
@@ -163,10 +310,18 @@ def optimize(params: ResolvedParams) -> OptimizedResult:
     else:
         duration_candidates = _build_duration_candidates(params)
 
+    durations_for = {dp: duration_candidates for dp in candidates_dp}
+    if preference == "balanced" and params.preferred_down_payment is None:
+        grid = _balanced_grid(params, candidates_dp, duration_candidates)
+        if grid:
+            durations_for = {}
+            for dp, duration in grid:
+                durations_for.setdefault(dp, []).append(duration)
+
     feasible: list[Candidate] = []
     needs_no_loan = False
 
-    for down_payment in candidates_dp:
+    for down_payment, durations in durations_for.items():
         principal = params.total_acquisition_cost - down_payment
         if principal <= ZERO:
             needs_no_loan = True
@@ -176,7 +331,7 @@ def optimize(params: ResolvedParams) -> OptimizedResult:
         effective_rate = params.rate_for_ltv(ltv)
         insurance = compute_monthly_insurance(principal, params.insurance_rate)
 
-        for duration in duration_candidates:
+        for duration in durations:
             # Reject on the cheap EMI first: computing the full plan (amortization
             # sweep + APR) for a grid point that busts the cap is wasted work.
             if compute_emi(principal, effective_rate, duration) + insurance > effective_cap:
@@ -264,10 +419,7 @@ def _subsample(items: list, max_n: int) -> list:
 
 def build_heatmap_grid(params: ResolvedParams) -> list[HeatmapCell]:
     """Return a subsampled 2D grid of (down_payment × duration) → metrics."""
-    effective_cap = min(
-        params.monthly_net_income * params.max_debt_ratio,
-        params.max_monthly_payment,
-    )
+    effective_cap = _effective_cap(params)
 
     dp_candidates = _subsample(_build_dp_candidates(params), HEATMAP_MAX_DP)
     dur_candidates = _subsample(_build_duration_candidates(params), HEATMAP_MAX_DUR)
@@ -409,40 +561,16 @@ def analyze_sweet_spot(
             is_user_choice=is_uc,
         )
 
-    # --- Determine effective floor for sweet-spot decision ---
-    min_dp = candidates[0]
-    _min_principal = params.total_acquisition_cost - min_dp
-    _min_ltv = _min_principal / params.property_price
-    _min_rate_delta = params.rate_for_ltv(_min_ltv) - params.annual_interest_rate
-    effective_floor_dp = min_dp
-    if _min_rate_delta > ZERO:
-        _non_surcharge = [t for t in params.ltv_rate_tiers if t.rate_delta <= ZERO]
-        if _non_surcharge:
-            _nearest = max(_non_surcharge, key=lambda t: t.ltv_max)
-            _exact = params.total_acquisition_cost - params.property_price * _nearest.ltv_max
-            _floor_cand = (
-                _exact / STEP_DOWN_PAYMENT
-            ).to_integral_value(rounding=ROUND_CEILING) * STEP_DOWN_PAYMENT
-            if _floor_cand <= params.available_savings:
-                effective_floor_dp = _floor_cand
-
-    # --- Rate floor: cheapest DP that reaches the lowest-rate LTV tier ---
-    rate_floor_dp: Decimal | None = None
-    if params.ltv_rate_tiers:
-        _best_tier = min(params.ltv_rate_tiers, key=lambda t: t.rate_delta)
-        _rf_exact = params.total_acquisition_cost - params.property_price * _best_tier.ltv_max
-        if _rf_exact > params.min_down_payment:
-            _rf_cand = (
-                _rf_exact / STEP_DOWN_PAYMENT
-            ).to_integral_value(rounding=ROUND_CEILING) * STEP_DOWN_PAYMENT
-            if params.min_down_payment < _rf_cand <= params.available_savings:
-                rate_floor_dp = _rf_cand
+    advice = _advise_down_payment(params, opp_rate, duration, candidates)
+    effective_floor_dp = advice.effective_floor
+    rate_floor_dp = advice.rate_floor
+    reserve_dp = advice.reserve_cap
+    sweet_dp = advice.down_payment
 
     # --- Marginal economics (computed at the effective floor) ---
-    ref_principal = params.total_acquisition_cost - effective_floor_dp
-    ref_ltv = ref_principal / params.property_price
-    ref_rate = params.rate_for_ltv(ref_ltv)
-    plan_ref = compute_loan_plan(ref_principal, ref_rate, params.insurance_rate, duration)
+    ref_principal = advice.floor_principal
+    ref_rate = advice.floor_rate
+    plan_ref = advice.floor_plan
     # An extra STEP_DOWN_PAYMENT of down payment cannot shrink the loan past zero;
     # evaluate at ref_rate so the marginal saving reflects the current LTV tier
     # rather than spiking artificially when ref_principal sits on a tier edge.
@@ -492,42 +620,18 @@ def analyze_sweet_spot(
             ))
         tier_economics.reverse()  # highest LTV first for display
 
-    # --- Opportunity-cost decision ---
-    down_payment_is_efficient = effective_annual_yield > opp_rate
-
-    # When efficient at the floor, check whether efficiency reverses at the rate floor.
-    # The best-tier APR may drop below the opportunity cost, making further increases
-    # unprofitable. In that case cap the sweet spot at the rate floor, not the reserve.
-    rate_floor_apr: Decimal | None = None
-    rate_floor_efficient_boundary = False
-    if down_payment_is_efficient and rate_floor_dp is not None:
-        _rf_principal = params.total_acquisition_cost - rate_floor_dp
-        _rf_ltv = _rf_principal / params.property_price
-        _rf_rate = params.rate_for_ltv(_rf_ltv)
-        _plan_rf = compute_loan_plan(_rf_principal, _rf_rate, params.insurance_rate, duration)
-        rate_floor_apr = _plan_rf.effective_annual_rate
-        if rate_floor_apr <= opp_rate:
-            rate_floor_efficient_boundary = True
-
-    # --- 6-month reserve ceiling ---
     reserve_target = SWEET_SPOT_RESERVE_MONTHS * params.monthly_net_income
     reserve_ceiling_exact = params.available_savings - reserve_target
-    reserve_dp: Decimal = candidates[0]
-    for c in reversed(candidates):
-        if c <= reserve_ceiling_exact:
-            reserve_dp = c
-            break
 
     # --- Sweet spot selection ---
     ltv_pct = int(SWEET_SPOT_LTV_TARGET * 100)
     opp_pct = f"{opp_rate * Decimal('100'):.1f}"
     yield_pct = f"{effective_annual_yield * Decimal('100'):.2f}"
 
-    if down_payment_is_efficient:
-        if rate_floor_efficient_boundary:
+    if advice.is_efficient:
+        if advice.capped_at_rate_floor and advice.rate_floor_apr is not None:
             # Efficient up to rate floor but best-tier APR dips below opp_rate.
-            sweet_dp = rate_floor_dp  # type: ignore[assignment]
-            rf_yield_pct = f"{rate_floor_apr * Decimal('100'):.2f}"  # type: ignore[operator]
+            rf_yield_pct = f"{advice.rate_floor_apr * Decimal('100'):.2f}"
             reason = _(
                 "reason.efficient_capped_at_rate_floor",
                 yield_pct=yield_pct,
@@ -536,7 +640,6 @@ def analyze_sweet_spot(
             )
             sweet_label = _("milestone.sweet_spot_rate_floor")
         else:
-            sweet_dp = reserve_dp
             reason = _(
                 "reason.efficient",
                 yield_pct=yield_pct,
@@ -545,7 +648,6 @@ def analyze_sweet_spot(
             )
             sweet_label = _("milestone.sweet_spot")
     else:
-        sweet_dp = effective_floor_dp
         sweet_label = _("milestone.sweet_spot")
         if effective_floor_dp > candidates[0]:
             extra = effective_floor_dp - candidates[0]
@@ -563,6 +665,16 @@ def analyze_sweet_spot(
                 yield_pct=yield_pct,
                 opp_pct=opp_pct,
             )
+
+    if sweet_dp > advice.rule_down_payment:
+        sweet_label = _("milestone.sweet_spot")
+        reason += " " + _(
+            "reason.raised_to_afford",
+            rule_dp=f"{advice.rule_down_payment:,.0f}",
+            sweet_dp=f"{sweet_dp:,.0f}",
+            currency=params.currency,
+            n=duration,
+        )
 
     # --- Crossover note ---
     crossover_note = _("crossover_note", yield_pct=yield_pct)
@@ -658,7 +770,7 @@ def analyze_sweet_spot(
         marginal_saving_per_1k=marginal_saving_per_1k,
         effective_annual_yield=effective_annual_yield,
         opportunity_cost_rate=opp_rate,
-        down_payment_is_efficient=down_payment_is_efficient,
+        down_payment_is_efficient=advice.is_efficient,
         rate_floor_down_payment=rate_floor_dp,
         tier_economics=tier_economics,
         crossover_note=crossover_note,

@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 
 from credit_simulator.config import (
+    STEP_DOWN_PAYMENT,
     SWEET_SPOT_OPPORTUNITY_COST_RATE,
     SWEET_SPOT_RESERVE_MONTHS,
     VALID_PREFERENCES,
@@ -17,7 +18,13 @@ from credit_simulator.optimizer import (
     optimize,
 )
 from credit_simulator.profiles import SUPPORTED_COUNTRIES, SessionProfileStore
-from credit_simulator.resolver import ResolvedParams, UserInputs, resolve
+from credit_simulator.resolver import (
+    InfeasibleError,
+    ResolvedParams,
+    UserInputs,
+    check_feasibility,
+    resolve,
+)
 
 
 def _store() -> SessionProfileStore:
@@ -781,15 +788,10 @@ class TestBalancedIsDistinct:
             cost.down_payment,
         )
 
-    def test_payment_between_the_two_extremes(self):
+    def test_never_beats_a_plan_on_its_own_metric(self):
         balanced, cost, payment = self._three()
         assert payment.plan.monthly_installment <= balanced.plan.monthly_installment
-        assert balanced.plan.monthly_installment <= cost.plan.monthly_installment
-
-    def test_total_cost_between_the_two_extremes(self):
-        balanced, cost, payment = self._three()
         assert cost.plan.total_cost_of_credit <= balanced.plan.total_cost_of_credit
-        assert balanced.plan.total_cost_of_credit <= payment.plan.total_cost_of_credit
 
     def test_still_respects_the_payment_cap(self):
         balanced = optimize(_resolved(optimization_preference="balanced"))
@@ -805,6 +807,114 @@ class TestBalancedIsDistinct:
             optimization_preference="balanced",
         )
         assert optimize(params).loan_duration_months == 240
+
+
+class TestBalancedFollowsTheSweetSpot:
+    """The balanced plan and the sweet-spot analysis must recommend the same down payment.
+
+    Cost and payment both fall as the down payment rises, so weighing them over every
+    down payment spent all the savings: 562 000 down and a 500 loan for a 500 000 home.
+    """
+
+    SCENARIOS = {
+        "cash_rich": dict(property_price=Decimal("500000"), available_savings=Decimal("2000000"),
+                          profile_quality="best"),
+        "tight_budget": dict(property_price=Decimal("400000"), monthly_net_income=Decimal("5000"),
+                             available_savings=Decimal("120000")),
+        "france": dict(country="FR", property_price=Decimal("300000"),
+                       monthly_net_income=Decimal("5000")),
+        "efficient_loan": dict(annual_interest_rate=Decimal("0.06"),
+                               available_savings=Decimal("150000")),
+    }
+
+    @pytest.mark.parametrize("name", sorted(SCENARIOS))
+    def test_same_down_payment(self, name):
+        params = _resolved(optimization_preference="balanced", **self.SCENARIOS[name])
+        result = optimize(params)
+        analysis = analyze_sweet_spot(params, duration_months=result.loan_duration_months)
+        sweet = [m for m in analysis.milestones if m.is_sweet_spot]
+        assert [m.down_payment for m in sweet] == [result.down_payment]
+        cap = params.monthly_net_income * params.max_debt_ratio
+        assert sweet[0].plan.monthly_installment <= cap
+
+    def test_reported_case(self):
+        params = _resolved(optimization_preference="balanced", **self.SCENARIOS["cash_rich"])
+        result = optimize(params)
+        assert result.down_payment == Decimal("141000")
+        assert result.loan_duration_months == 300
+        assert result.plan.monthly_installment == Decimal("2095.61")
+
+    def test_analysis_explains_a_raised_down_payment(self):
+        params = _resolved(optimization_preference="balanced", **self.SCENARIOS["cash_rich"])
+        reason = analyze_sweet_spot(params, duration_months=300).sweet_spot_reason
+        assert "112,500" in reason and "141,000" in reason
+
+    def test_cash_purchase_still_returns_a_loan(self):
+        """When paying cash is best, the plan stops one step short of it."""
+        params = _resolved(
+            optimization_preference="balanced",
+            annual_interest_rate=Decimal("0.06"),
+            available_savings=Decimal("900000"),
+        )
+        result = optimize(params)
+        assert Decimal("0") < result.loan_principal <= Decimal("1000")
+
+    def test_unaffordable_duration_keeps_the_rule_amount(self):
+        """No down payment within the savings fits 12 months: nothing to raise to."""
+        params = _resolved()
+        analysis = analyze_sweet_spot(params, duration_months=12)
+        sweet = next(m for m in analysis.milestones if m.is_sweet_spot)
+        assert sweet.down_payment < params.available_savings
+
+
+class TestBalancedInvariants:
+    """What the balanced plan must satisfy for any country and any budget."""
+
+    INCOMES = (Decimal("3000"), Decimal("6000"), Decimal("20000"))
+    # Relative to the price: just enough, comfortable, and more than the whole purchase.
+    SAVINGS = (Decimal("0.27"), Decimal("0.60"), Decimal("4"))
+    PRICE = Decimal("300000")
+
+    @pytest.mark.parametrize("quality", ["average", "best"])
+    @pytest.mark.parametrize("country", sorted(SUPPORTED_COUNTRIES))
+    def test_agrees_with_the_analysis_and_fits_the_budget(self, country, quality):
+        checked = 0
+        for income in self.INCOMES:
+            for ratio in self.SAVINGS:
+                params = _resolved(
+                    country=country, profile_quality=quality, property_price=self.PRICE,
+                    monthly_net_income=income, available_savings=self.PRICE * ratio,
+                    optimization_preference="balanced",
+                )
+                try:
+                    check_feasibility(params)
+                except InfeasibleError:
+                    continue
+                case = f"income {income}, savings {ratio} x price"
+                result = optimize(params)
+                analysis = analyze_sweet_spot(
+                    params, duration_months=result.loan_duration_months
+                )
+                sweet = [m for m in analysis.milestones if m.is_sweet_spot]
+                assert len(sweet) == 1, case
+                if sweet[0].loan_principal > 0:
+                    assert result.down_payment == sweet[0].down_payment, case
+                else:  # buying in cash is best: the plan stops one step short of it
+                    assert result.loan_principal <= STEP_DOWN_PAYMENT, case
+                cap = min(income * params.max_debt_ratio, params.max_monthly_payment)
+                assert result.plan.monthly_installment <= cap, case
+                assert params.min_down_payment <= result.down_payment, case
+                assert result.down_payment <= params.available_savings, case
+                checked += 1
+        assert checked >= 3, "the budgets of this test no longer fit this country"
+
+    def test_ten_times_the_savings_do_not_change_the_plan(self):
+        """Past the best rate tier, investing beats repaying: extra savings stay invested."""
+        plans = [
+            optimize(_resolved(optimization_preference="balanced", available_savings=savings))
+            for savings in (Decimal("200000"), Decimal("2000000"))
+        ]
+        assert len({p.down_payment for p in plans}) == 1
 
 
 class TestCashRichBuyer:

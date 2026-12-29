@@ -38,6 +38,34 @@ INFEASIBLE_PAYLOAD = {
 }
 
 
+class TestPlanAgreesWithSweetSpot:
+    """The results page shows both parts of this response, one above the other."""
+
+    def test_rich_buyer_is_not_told_to_spend_everything(self):
+        data = client.post("/api/simulate", json={
+            "property_price": "500000",
+            "monthly_net_income": "6000",
+            "available_savings": "2000000",
+            "country": "BE",
+            "profile_quality": "best",
+            "optimization_preference": "balanced",
+            "include_sweet_spot": True,
+        }).json()
+        sweet = [m for m in data["sweet_spot"]["milestones"] if m["is_sweet_spot"]]
+        assert len(sweet) == 1
+        assert Decimal(data["result"]["down_payment"]) == Decimal(sweet[0]["down_payment"])
+        assert Decimal(data["result"]["loan_principal"]) > Decimal("100000")
+
+    def test_pinned_down_payment_is_used_exactly(self):
+        data = client.post(
+            "/api/simulate",
+            json={**BASE, "available_savings": "300000", "preferred_down_payment": "150000"},
+        ).json()
+        assert Decimal(data["result"]["down_payment"]) == Decimal("150000")
+        chosen = [m for m in data["sweet_spot"]["milestones"] if m["is_user_choice"]]
+        assert [Decimal(m["down_payment"]) for m in chosen] == [Decimal("150000")]
+
+
 # ---------------------------------------------------------------------------
 # Happy path — structure
 # ---------------------------------------------------------------------------
